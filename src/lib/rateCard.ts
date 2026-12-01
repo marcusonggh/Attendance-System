@@ -66,8 +66,8 @@ export function formatTimeRange(
 ): string {
   const start = parse(startTime.slice(0, 5), "HH:mm", new Date());
   const end = addMinutes(start, durationHours * 60);
-  const fmt = (d: Date) => format(d, "h:mma").toLowerCase();
-  return `${fmt(start)}-${fmt(end)}`;
+  const fmt = (d: Date) => format(d, "h:mma");
+  return `${fmt(start)} - ${fmt(end)}`;
 }
 
 export function formatDayTime(enrollment: Enrollment): string {
