@@ -7,6 +7,8 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Run everywhere except static assets and the public /share/ pages —
+    // those are token-authenticated instead of login-gated.
+    "/((?!_next/static|_next/image|favicon.ico|share/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

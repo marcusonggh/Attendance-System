@@ -94,7 +94,7 @@ export default async function InvoiceHistoryPage({
             </div>
 
             <p className="text-lg font-semibold tabular-nums">
-              ${Number(invoice.amount_owed).toFixed(2)}
+              RM${Number(invoice.amount_owed).toFixed(2)}
             </p>
 
             <div className="flex items-center gap-2">

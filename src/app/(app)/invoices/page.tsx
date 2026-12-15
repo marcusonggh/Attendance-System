@@ -4,8 +4,6 @@ import {
   ChevronRight,
   Printer,
   Trash2,
-  Mail,
-  MessageCircle,
   History,
 } from "lucide-react";
 import Link from "next/link";
@@ -28,6 +26,7 @@ import {
   finalizeAllInvoices,
   markAllPaid,
 } from "./actions";
+import { ShareInvoiceButton } from "./ShareInvoiceButton";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -38,34 +37,6 @@ import { AsyncActionButton } from "@/components/ui/AsyncActionButton";
 
 const navLinkClass =
   "flex h-9 w-9 items-center justify-center rounded-md border border-zinc-300 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800";
-
-function buildContactLink(
-  contact: string | null,
-  studentName: string,
-  monthLabel: string,
-  amount: number,
-) {
-  if (!contact) return null;
-  const message = `Hi! Here's ${studentName}'s tuition invoice for ${monthLabel}: $${amount.toFixed(2)} due. Thank you!`;
-
-  if (contact.includes("@")) {
-    return {
-      type: "email" as const,
-      href: `mailto:${contact}?subject=${encodeURIComponent(`Tuition Invoice - ${monthLabel}`)}&body=${encodeURIComponent(message)}`,
-    };
-  }
-
-  // wa.me needs the full international number, no leading zero. Malaysian
-  // mobile numbers are normally entered locally (e.g. "012-3456789") — swap
-  // the leading 0 for the country code "60" unless one's already present.
-  let digits = contact.replace(/[^\d+]/g, "").replace(/^\+/, "");
-  if (digits.startsWith("0")) digits = `60${digits.slice(1)}`;
-  if (!digits) return null;
-  return {
-    type: "whatsapp" as const,
-    href: `https://wa.me/${digits}?text=${encodeURIComponent(message)}`,
-  };
-}
 
 export default async function InvoicesPage({
   searchParams,
@@ -197,7 +168,7 @@ export default async function InvoicesPage({
               Total
             </p>
             <p className="mt-1 text-xl font-semibold tabular-nums">
-              ${monthTotal.toFixed(2)}
+              RM${monthTotal.toFixed(2)}
             </p>
           </Card>
           <Card>
@@ -205,7 +176,7 @@ export default async function InvoicesPage({
               Paid
             </p>
             <p className="mt-1 text-xl font-semibold tabular-nums text-green-600 dark:text-green-400">
-              ${monthPaid.toFixed(2)}
+              RM${monthPaid.toFixed(2)}
             </p>
           </Card>
           <Card>
@@ -213,7 +184,7 @@ export default async function InvoicesPage({
               Unpaid
             </p>
             <p className="mt-1 text-xl font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-              ${monthUnpaid.toFixed(2)}
+              RM${monthUnpaid.toFixed(2)}
             </p>
           </Card>
         </div>
@@ -264,13 +235,6 @@ export default async function InvoicesPage({
             invoice,
             isStale,
           }) => {
-          const contactLink = buildContactLink(
-            student.parent_contact,
-            student.name,
-            monthLabel,
-            Number(amountOwed),
-          );
-
           return (
             <Card key={studentId}>
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -284,7 +248,7 @@ export default async function InvoicesPage({
                   )}
                 </div>
                 <p className="text-lg font-semibold tabular-nums">
-                  ${Number(amountOwed).toFixed(2)}
+                  RM${Number(amountOwed).toFixed(2)}
                 </p>
               </div>
 
@@ -309,25 +273,15 @@ export default async function InvoicesPage({
               )}
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                {contactLink && (
-                  <a
-                    href={contactLink.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={navLinkClass}
-                    aria-label={
-                      contactLink.type === "email"
-                        ? "Email parent"
-                        : "Message parent on WhatsApp"
-                    }
-                  >
-                    {contactLink.type === "email" ? (
-                      <Mail className="h-4 w-4" />
-                    ) : (
-                      <MessageCircle className="h-4 w-4" />
-                    )}
-                  </a>
-                )}
+                <ShareInvoiceButton
+                  studentId={studentId}
+                  yearMonth={month}
+                  studentName={student.name}
+                  monthLabel={monthLabel}
+                  sessionsAttended={sessionsAttended}
+                  amountOwed={Number(amountOwed)}
+                  contact={student.parent_contact}
+                />
                 {invoice ? (
                   <>
                     <ActionForm action={togglePaid}>
