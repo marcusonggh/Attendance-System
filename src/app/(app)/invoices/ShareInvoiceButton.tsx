@@ -13,7 +13,6 @@ export function ShareInvoiceButton({
   yearMonth,
   studentName,
   monthLabel,
-  sessionsAttended,
   amountOwed,
   contact,
 }: {
@@ -21,7 +20,6 @@ export function ShareInvoiceButton({
   yearMonth: string;
   studentName: string;
   monthLabel: string;
-  sessionsAttended: number;
   amountOwed: number;
   contact: string | null;
 }) {
@@ -37,7 +35,6 @@ export function ShareInvoiceButton({
     `Dear Parent of ${studentName},
 
 Please find the tuition fee statement for ${monthLabel}:
-• Sessions attended: ${sessionsAttended}
 • Total amount due: RM${amountOwed.toFixed(2)}
 
 The detailed invoice can be viewed here: ${shareUrl}

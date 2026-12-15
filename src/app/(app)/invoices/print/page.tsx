@@ -30,8 +30,7 @@ export default async function PrintInvoicePage({
     );
   }
 
-  const { student, monthLabel, breakdown, sessionsAttended, amountOwed, invoice } =
-    view;
+  const { student, monthLabel, breakdown, amountOwed, invoice } = view;
 
   return (
     <div className="mx-auto max-w-md space-y-6 print:max-w-none">
@@ -81,10 +80,6 @@ export default async function PrintInvoicePage({
         </div>
 
         <div className="space-y-1 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-          <p>
-            <span className="font-medium">Sessions attended:</span>{" "}
-            {sessionsAttended}
-          </p>
           <p className="text-lg font-semibold">
             Amount owed: {`RM${amountOwed.toFixed(2)}`}
           </p>

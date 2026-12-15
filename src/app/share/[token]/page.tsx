@@ -102,10 +102,6 @@ export default async function ShareInvoicePage({
         </div>
 
         <div className="space-y-1 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-          <p>
-            <span className="font-medium">Sessions attended:</span>{" "}
-            {view.sessionsAttended}
-          </p>
           <p className="text-lg font-semibold">
             Amount due: RM{view.amountOwed.toFixed(2)}
           </p>

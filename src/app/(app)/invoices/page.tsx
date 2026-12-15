@@ -278,7 +278,6 @@ export default async function InvoicesPage({
                   yearMonth={month}
                   studentName={student.name}
                   monthLabel={monthLabel}
-                  sessionsAttended={sessionsAttended}
                   amountOwed={Number(amountOwed)}
                   contact={student.parent_contact}
                 />
