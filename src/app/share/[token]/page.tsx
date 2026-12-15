@@ -1,4 +1,4 @@
-import { endOfMonth, format, parseISO } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { createClient } from "@supabase/supabase-js";
 import { loadInvoiceView } from "@/lib/invoice";
 import { formatDayTime, groupSizeLabel, subjectLabel } from "@/lib/rateCard";
@@ -51,10 +51,9 @@ export default async function ShareInvoicePage({
   const view = await loadInvoiceView(supabase, share.student_id, share.year_month);
   if (!view) return NOT_FOUND;
 
-  const dueDate = format(
-    endOfMonth(parseISO(`${view.month}-01`)),
-    "d MMMM yyyy",
-  );
+  // Payment is due on the 1st of the billed month; the invoice is sent
+  // about a week beforehand.
+  const dueDate = format(parseISO(`${view.month}-01`), "d MMMM yyyy");
 
   return (
     <div className="mx-auto max-w-md px-6 py-10 print:max-w-none print:py-0">
@@ -111,7 +110,7 @@ export default async function ShareInvoicePage({
             Amount due: RM{view.amountOwed.toFixed(2)}
           </p>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Kindly settle payment by {dueDate}. Thank you!
+            Kindly settle payment by {dueDate} (1st of the month). Thank you!
           </p>
         </div>
 

@@ -44,7 +44,10 @@ function StatTile({
       <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
         {label}
       </p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${toneClass}`}>
+      <p
+        className={`mt-1 text-xl font-semibold tabular-nums sm:text-2xl ${toneClass}`}
+        title={String(value)}
+      >
         {value}
       </p>
     </Card>
@@ -310,7 +313,7 @@ export default async function DashboardPage({
                     }}
                   />
                 </div>
-                <span className="w-20 flex-none text-right text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
+                <span className="w-24 flex-none text-right text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
                   RM{s.amount.toFixed(0)}
                 </span>
               </div>

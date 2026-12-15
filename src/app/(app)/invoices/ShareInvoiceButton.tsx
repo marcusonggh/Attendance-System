@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { format, parseISO } from "date-fns";
 import { Loader2, Mail, MessageCircle, Link2 } from "lucide-react";
 import { useToast } from "@/components/ui/ToastProvider";
 import { createInvoiceShareLink } from "./share";
@@ -27,6 +28,11 @@ export function ShareInvoiceButton({
   const [pending, setPending] = useState(false);
   const { push } = useToast();
 
+  // Invoice month "2027-01" → due on the 1st of that month ("1 January 2027").
+  // The teacher sends the invoice ~a week earlier, but the due date itself is
+  // always the 1st of the billed month.
+  const dueLabel = format(parseISO(`${yearMonth}-01`), "d MMMM yyyy");
+
   const messageTemplate = (shareUrl: string) =>
     `Dear Parent of ${studentName},
 
@@ -36,7 +42,7 @@ Please find the tuition fee statement for ${monthLabel}:
 
 The detailed invoice can be viewed here: ${shareUrl}
 
-Kindly arrange payment by end of ${monthLabel}. Thank you!`;
+Kindly settle payment by ${dueLabel} (1st of ${monthLabel}). Thank you!`;
 
   const buildWhatsAppHref = (contact: string, shareUrl: string) => {
     // wa.me needs the full international number, no leading zero. Malaysian

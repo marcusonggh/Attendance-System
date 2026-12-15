@@ -167,24 +167,24 @@ export default async function InvoicesPage({
             <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Total
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums">
-              RM${monthTotal.toFixed(2)}
+            <p className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">
+              {`RM${monthTotal.toFixed(2)}`}
             </p>
           </Card>
           <Card>
             <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Paid
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-green-600 dark:text-green-400">
-              RM${monthPaid.toFixed(2)}
+            <p className="mt-1 text-lg font-semibold tabular-nums text-green-600 sm:text-xl dark:text-green-400">
+              {`RM${monthPaid.toFixed(2)}`}
             </p>
           </Card>
           <Card>
             <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Unpaid
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-              RM${monthUnpaid.toFixed(2)}
+            <p className="mt-1 text-lg font-semibold tabular-nums text-amber-600 sm:text-xl dark:text-amber-400">
+              {`RM${monthUnpaid.toFixed(2)}`}
             </p>
           </Card>
         </div>
@@ -248,7 +248,7 @@ export default async function InvoicesPage({
                   )}
                 </div>
                 <p className="text-lg font-semibold tabular-nums">
-                  RM${Number(amountOwed).toFixed(2)}
+                  {`RM${Number(amountOwed).toFixed(2)}`}
                 </p>
               </div>
 
@@ -265,8 +265,8 @@ export default async function InvoicesPage({
                       className="text-xs text-zinc-500 dark:text-zinc-400"
                     >
                       {subjectLabel(enrollment.subject)} (
-                      {WEEKDAY_LABELS[enrollment.day_of_week].slice(0, 3)}) · $
-                      {amount.toFixed(2)}
+                      {WEEKDAY_LABELS[enrollment.day_of_week].slice(0, 3)}) ·{" "}
+                      {`RM${amount.toFixed(2)}`}
                     </p>
                   ))}
                 </div>

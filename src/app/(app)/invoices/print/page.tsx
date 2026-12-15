@@ -69,7 +69,7 @@ export default async function PrintInvoicePage({
                 {enrollment.location ? ` · ${enrollment.location}` : ""}
               </span>
               <span className="whitespace-nowrap font-medium">
-                RM${amount.toFixed(2)}
+                {`RM${amount.toFixed(2)}`}
               </span>
             </div>
           ))}
@@ -86,7 +86,7 @@ export default async function PrintInvoicePage({
             {sessionsAttended}
           </p>
           <p className="text-lg font-semibold">
-            Amount owed: RM${amountOwed.toFixed(2)}
+            Amount owed: {`RM${amountOwed.toFixed(2)}`}
           </p>
         </div>
 
