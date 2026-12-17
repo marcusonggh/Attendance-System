@@ -16,6 +16,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ??
+      "https://attendance-tracker-black-seven.vercel.app",
+  ),
   title: "Class Tracker",
   description: "Attendance and fee tracking for tutoring classes",
   manifest: "/manifest.json",
