@@ -31,15 +31,25 @@ export function ShareInvoiceButton({
   // always the 1st of the billed month.
   const dueLabel = format(parseISO(`${yearMonth}-01`), "d MMMM yyyy");
 
+  // The DuitNow QR itself can't be attached through a wa.me text link, so
+  // it lives on the shared invoice page instead (see /share/[token]) — the
+  // message just points parents there for the QR.
   const messageTemplate = (shareUrl: string) =>
     `Dear Parent of ${studentName},
 
-Please find the tuition fee statement for ${monthLabel}:
-• Total amount due: RM${amountOwed.toFixed(2)}
+Please find the tuition fee statement for ${monthLabel}.
+Total amount due: RM${amountOwed.toFixed(2)}
 
-The detailed invoice can be viewed here: ${shareUrl}
+Kindly settle payment by ${dueLabel}. Thank you!
 
-Kindly settle payment by ${dueLabel} (1st of ${monthLabel}). Thank you!`;
+Bank Details:
+Public Bank
+Account Number: 50700 68733
+Name: Lim Xiao Thong
+
+The detailed invoice, including the bank QR code, can be viewed here: ${shareUrl}
+
+Should you wish to discontinue the tuition classes, please provide at least one month's advance notice.`;
 
   const buildWhatsAppHref = (contact: string, shareUrl: string) => {
     // wa.me needs the full international number, no leading zero. Malaysian

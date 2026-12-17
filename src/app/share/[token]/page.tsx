@@ -1,5 +1,6 @@
 import { format, parseISO } from "date-fns";
 import { createClient } from "@supabase/supabase-js";
+import Image from "next/image";
 import { loadInvoiceView } from "@/lib/invoice";
 import { formatDayTime, groupSizeLabel, subjectLabel } from "@/lib/rateCard";
 import { Badge } from "@/components/ui/Badge";
@@ -106,8 +107,33 @@ export default async function ShareInvoicePage({
             Amount due: RM{view.amountOwed.toFixed(2)}
           </p>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Kindly settle payment by {dueDate} (1st of the month). Thank you!
+            Kindly settle payment by {dueDate}. Thank you!
           </p>
+        </div>
+
+        <div className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+          <p className="font-medium">Payment details</p>
+          <div className="text-sm">
+            <p>Public Bank</p>
+            <p>
+              <span className="text-zinc-500 dark:text-zinc-400">
+                Account Number:
+              </span>{" "}
+              50700 68733
+            </p>
+            <p>
+              <span className="text-zinc-500 dark:text-zinc-400">Name:</span>{" "}
+              Lim Xiao Thong
+            </p>
+          </div>
+          <Image
+            src="/duitnow-qr.jpg"
+            alt="DuitNow QR code for Public Bank account 50700 68733 (Lim Xiao Thong)"
+            width={280}
+            height={378}
+            className="mx-auto rounded-lg border border-zinc-200 dark:border-zinc-800"
+            sizes="280px"
+          />
         </div>
 
         <div className="border-t border-zinc-100 pt-4 dark:border-zinc-800">
