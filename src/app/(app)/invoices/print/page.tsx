@@ -60,7 +60,7 @@ export default async function PrintInvoicePage({
         <div className="space-y-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
           <p className="font-medium">Subjects:</p>
           {breakdown.map(({ enrollment, amount }) => (
-            <div key={enrollment.id} className="flex items-center justify-between text-sm">
+            <div key={enrollment.id} className="flex items-baseline justify-between gap-4 text-sm">
               <span>
                 {groupSizeLabel(enrollment.group_size)} {subjectLabel(enrollment.subject)}{" "}
                 ({enrollment.level === "preschool" ? "Preschool" : "Primary"}) ·{" "}

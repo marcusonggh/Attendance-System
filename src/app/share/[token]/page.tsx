@@ -83,14 +83,14 @@ export default async function ShareInvoicePage({
           {view.breakdown.map(({ enrollment, amount }) => (
             <div
               key={enrollment.id}
-              className="flex items-center justify-between text-sm"
+              className="flex items-baseline justify-between gap-4 text-sm"
             >
-              <span>
+              <span className="min-w-0">
                 {groupSizeLabel(enrollment.group_size)}{" "}
                 {subjectLabel(enrollment.subject)} ·{" "}
                 {formatDayTime(enrollment)}
               </span>
-              <span className="whitespace-nowrap font-medium">
+              <span className="whitespace-nowrap font-medium tabular-nums">
                 RM{amount.toFixed(2)}
               </span>
             </div>
