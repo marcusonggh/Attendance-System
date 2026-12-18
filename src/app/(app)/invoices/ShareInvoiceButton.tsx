@@ -80,7 +80,13 @@ Should you wish to discontinue the tuition classes, please provide at least one 
         ? buildWhatsAppHref(contact, result.url)
         : null;
 
-    if (href) window.open(href, "_blank", "noopener,noreferrer");
+    if (href) {
+      // The server round-trip above expires the user-gesture, so Safari/iOS
+      // silently blocks window.open as a popup on some devices. Same-tab
+      // navigation is never popup-blocked, and the OS still hands wa.me /
+      // mailto: off to the right app without leaving this page.
+      window.location.href = href;
+    }
   };
 
   return (

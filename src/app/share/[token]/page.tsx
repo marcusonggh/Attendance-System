@@ -70,12 +70,6 @@ export default async function ShareInvoicePage({
           <p>
             <span className="font-medium">Student:</span> {view.student.name}
           </p>
-          {view.student.parent_name && (
-            <p>
-              <span className="font-medium">Parent:</span>{" "}
-              {view.student.parent_name}
-            </p>
-          )}
         </div>
 
         <div className="space-y-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
