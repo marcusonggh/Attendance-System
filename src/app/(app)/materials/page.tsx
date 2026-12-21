@@ -1,8 +1,9 @@
 import { format } from "date-fns";
 import Link from "next/link";
-import { BookOpen, History, Trash2 } from "lucide-react";
+import { History, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import type { Material, Student } from "@/lib/types";
+import type { Material, StockMovement, Student } from "@/lib/types";
+import { stockBreakdown } from "@/lib/stock";
 import {
   issueMaterial,
   deleteMaterialWithUndo,
@@ -10,9 +11,9 @@ import {
   toggleMaterialActive,
 } from "./actions";
 import { AddMaterialForm } from "./AddMaterialForm";
+import { MaterialCard } from "./MaterialCard";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ActionForm } from "@/components/ui/ActionForm";
 import { UndoableDeleteButton } from "@/components/ui/UndoableDeleteButton";
@@ -25,31 +26,35 @@ export default async function MaterialsPage() {
   const [
     { data: materialRows },
     { data: studentRows },
-    { data: purchaseRows },
+    { data: movementRows },
   ] = await Promise.all([
     supabase.from("materials").select("*").order("name"),
     supabase.from("students").select("id, name, active").order("name"),
     supabase
       .from("stock_movements")
-      .select("material_id, supplier, created_at")
-      .eq("type", "purchase")
-      .order("created_at", { ascending: false }),
+      .select("id, material_id, type, quantity, unit_cost, supplier, date, created_at"),
   ]);
 
   const materials = (materialRows ?? []) as Material[];
   const students = (studentRows ?? []) as Student[];
+  const movements = (movementRows ?? []) as StockMovement[];
+  const purchases = movements.filter((m) => m.type === "purchase");
+  const issues = movements.filter((m) => m.type === "issue");
 
-  // Most recent supplier per material, for display on the inventory card.
-  const latestSupplierByMaterial = new Map<string, string>();
-  for (const row of (purchaseRows ?? []) as { material_id: string; supplier: string | null }[]) {
-    if (row.supplier && !latestSupplierByMaterial.has(row.material_id)) {
-      latestSupplierByMaterial.set(row.material_id, row.supplier);
-    }
-  }
+  // Per-material FIFO breakdown: which purchase batches make up the
+  // current stock and their weighted-average cost.
+  const breakdownByMaterial = new Map(
+    materials.map((m) => [m.id, stockBreakdown(m, purchases, issues)]),
+  );
 
+  // Inventory value at the (FIFO) average cost of what's on hand.
   const inventoryValue = materials
     .filter((m) => m.active)
-    .reduce((sum, m) => sum + Number(m.unit_cost) * m.quantity, 0);
+    .reduce(
+      (sum, m) =>
+        sum + (breakdownByMaterial.get(m.id)?.averageUnitCost ?? 0) * m.quantity,
+      0,
+    );
   const totalUnits = materials
     .filter((m) => m.active)
     .reduce((sum, m) => sum + m.quantity, 0);
@@ -100,55 +105,37 @@ export default async function MaterialsPage() {
 
       <div className="space-y-2">
         {materials.map((material) => (
-          <Card key={material.id}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-zinc-400" />
-                <div>
-                  <p className="font-medium">
-                    {material.name}
-                    {!material.active && (
-                      <span className="ml-2">
-                        <Badge tone="neutral">Archived</Badge>
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {material.category || "Uncategorized"} · cost{" "}
-                    {`RM${Number(material.unit_cost).toFixed(2)}`} · sell{" "}
-                    {`RM${Number(material.selling_price).toFixed(2)}`}
-                    {latestSupplierByMaterial.get(material.id) &&
-                      ` · from ${latestSupplierByMaterial.get(material.id)}`}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-semibold tabular-nums">
-                  {material.quantity}
-                </span>
-              </div>
-            </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                <UndoableDeleteButton
-                  deleteArgs={material.id}
-                  onDelete={deleteMaterialWithUndo}
-                  onRestore={restoreMaterial}
-                  confirmMessage={`Delete ${material.name}? Its movement history goes with it — issued items already billed are unaffected.`}
-                  ariaLabel={`Delete ${material.name}`}
-                  className="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-300 text-zinc-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-red-800 dark:hover:bg-red-950 dark:hover:text-red-400"
-                  icon={<Trash2 className="h-4 w-4" />}
-                />
-                <ActionForm action={toggleMaterialActive}>
-                  <input type="hidden" name="id" value={material.id} />
-                  <input type="hidden" name="active" value={String(material.active)} />
-                  <Button type="submit" variant="ghost" size="sm">
-                    {material.active ? "Archive" : "Reactivate"}
-                  </Button>
-                </ActionForm>
-              </div>
-            </Card>
-          ))}
+          <MaterialCard
+            key={material.id}
+            name={material.name}
+            category={material.category}
+            quantity={material.quantity}
+            sellingPrice={Number(material.selling_price)}
+            averageUnitCost={
+              breakdownByMaterial.get(material.id)?.averageUnitCost ??
+              Number(material.unit_cost)
+            }
+            breakdown={breakdownByMaterial.get(material.id) ?? null}
+            active={material.active}
+          >
+            <UndoableDeleteButton
+              deleteArgs={material.id}
+              onDelete={deleteMaterialWithUndo}
+              onRestore={restoreMaterial}
+              confirmMessage={`Delete ${material.name}? Its movement history goes with it — issued items already billed are unaffected.`}
+              ariaLabel={`Delete ${material.name}`}
+              className="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-300 text-zinc-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-red-800 dark:hover:bg-red-950 dark:hover:text-red-400"
+              icon={<Trash2 className="h-4 w-4" />}
+            />
+            <ActionForm action={toggleMaterialActive}>
+              <input type="hidden" name="id" value={material.id} />
+              <input type="hidden" name="active" value={String(material.active)} />
+              <Button type="submit" variant="ghost" size="sm">
+                {material.active ? "Archive" : "Reactivate"}
+              </Button>
+            </ActionForm>
+          </MaterialCard>
+        ))}
         {materials.length === 0 && (
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
             No materials yet — add your first book above.
