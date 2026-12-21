@@ -54,8 +54,8 @@ export function AddMaterialForm({
         confirmSubmit={confirmSubmit}
         className="space-y-4"
       >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <Field label="Name" className="sm:col-span-2">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Field label="Name" className="col-span-2">
             <input
               name="name"
               required
@@ -67,6 +67,13 @@ export function AddMaterialForm({
             <input
               name="category"
               placeholder="Book"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Supplier">
+            <input
+              name="supplier"
+              placeholder="Popular Bookstore"
               className={inputClass}
             />
           </Field>
@@ -100,16 +107,9 @@ export function AddMaterialForm({
               className={inputClass}
             />
           </Field>
-          <Field label="Supplier">
-            <input
-              name="supplier"
-              placeholder="Popular Bookstore"
-              className={inputClass}
-            />
-          </Field>
         </div>
-        <div className="flex items-end gap-3">
-          <Button type="submit">Add</Button>
+        <div className="flex justify-end">
+          <Button type="submit">Add material</Button>
         </div>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           Stock added here is recorded as a purchase movement (with the

@@ -2,6 +2,7 @@ import { addMonths, endOfMonth, format, parseISO, startOfMonth } from "date-fns"
 import { AlertTriangle, ChevronLeft, ChevronRight, Package } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getEffectiveRate, overlapsMonth, subjectLabel } from "@/lib/rateCard";
+import { stockBreakdown } from "@/lib/stock";
 import type {
   Student,
   ClassSession,
@@ -146,9 +147,17 @@ export default async function DashboardPage({
     (sum, m) => sum + Number(m.unit_cost) * m.quantity,
     0,
   );
+  // Stock value at FIFO average cost — same math as the materials page.
   const inventoryValue = materials
     .filter((m) => m.active)
-    .reduce((sum, m) => sum + Number(m.unit_cost) * m.quantity, 0);
+    .reduce(
+      (sum, m) =>
+        sum +
+        stockBreakdown(m, purchases, movements.filter((x) => x.type === "issue"))
+          .averageUnitCost *
+          m.quantity,
+      0,
+    );
   const monthIssues = movements.filter(
     (m) => m.type === "issue" && m.date.slice(0, 7) === month,
   );
@@ -329,17 +338,12 @@ export default async function DashboardPage({
       </div>
 
       <Card>
-        <h2 className="mb-1 flex items-center gap-2 font-medium">
+        <h2 className="mb-4 flex items-center gap-2 font-medium">
           <Package className="h-4 w-4 text-teal-600" />
           Materials
         </h2>
-        <p className="mb-4 text-xs text-zinc-500 dark:text-zinc-400">
-          What you invested in books and supplies — month view, with the
-          year ({year}) and all-time stock alongside. Billed is what parents
-          were charged for items issued in {monthLabel}.
-        </p>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/50">
             <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Invested this month
             </p>
@@ -347,15 +351,7 @@ export default async function DashboardPage({
               {`RM${monthInvested.toFixed(2)}`}
             </p>
           </div>
-          <div>
-            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              Invested in {year}
-            </p>
-            <p className="mt-1 text-lg font-semibold tabular-nums">
-              {`RM${yearInvested.toFixed(2)}`}
-            </p>
-          </div>
-          <div>
+          <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/50">
             <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Billed this month
             </p>
@@ -363,7 +359,15 @@ export default async function DashboardPage({
               {`RM${monthBilled.toFixed(2)}`}
             </p>
           </div>
-          <div>
+          <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/50">
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              Invested in {year}
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">
+              {`RM${yearInvested.toFixed(2)}`}
+            </p>
+          </div>
+          <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/50">
             <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Stock value (at cost)
             </p>

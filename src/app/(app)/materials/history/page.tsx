@@ -116,38 +116,47 @@ export default async function MaterialHistoryPage({
           const studentName = movement.student_id
             ? (studentById.get(movement.student_id) ?? "Unknown student")
             : null;
-          const amount =
-            movement.type === "purchase"
-              ? Number(movement.unit_cost) * movement.quantity
-              : Number(movement.unit_price ?? 0) * movement.quantity;
+          const isPurchase = movement.type === "purchase";
+          const amount = isPurchase
+            ? Number(movement.unit_cost) * movement.quantity
+            : Number(movement.unit_price ?? 0) * movement.quantity;
           return (
             <Card
               key={movement.id}
-              className="flex flex-wrap items-center justify-between gap-4"
+              className="flex items-center justify-between gap-4"
             >
-              <div className="min-w-40 flex-1">
-                <p className="font-medium">
-                  {movement.type === "purchase" ? "Bought" : "Issued"}{" "}
-                  {movement.quantity} × {materialName}
-                </p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {format(parseISO(movement.date), "d MMM yyyy")}
-                  {movement.type === "purchase" && movement.supplier
-                    ? ` · ${movement.supplier}`
-                    : ""}
-                  {movement.type === "issue" && studentName
-                    ? ` · to ${studentName}`
-                    : ""}
-                  {movement.notes ? ` · ${movement.notes}` : ""}
-                </p>
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className={`flex h-9 w-9 flex-none items-center justify-center rounded-lg text-xs font-semibold ${
+                    isPurchase
+                      ? "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                      : "bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300"
+                  }`}
+                  title={isPurchase ? "Purchase" : "Issue"}
+                >
+                  {isPurchase ? "−" : "+"}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    {movement.quantity} × {materialName}
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {format(parseISO(movement.date), "d MMM yyyy")}
+                    {isPurchase && movement.supplier
+                      ? ` · ${movement.supplier}`
+                      : ""}
+                    {!isPurchase && studentName ? ` · to ${studentName}` : ""}
+                    {movement.notes ? ` · ${movement.notes}` : ""}
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge tone={movement.type === "purchase" ? "accent" : "neutral"}>
-                  {movement.type === "purchase" ? "Purchase" : "Issue"}
+              <div className="flex flex-none items-center gap-2.5">
+                <Badge tone={isPurchase ? "accent" : "neutral"}>
+                  {isPurchase ? "Purchase" : "Issue"}
                 </Badge>
                 <p
-                  className={`text-sm font-semibold tabular-nums ${
-                    movement.type === "purchase"
+                  className={`w-20 text-right text-sm font-semibold tabular-nums ${
+                    isPurchase
                       ? "text-amber-600 dark:text-amber-400"
                       : "text-teal-700 dark:text-teal-300"
                   }`}

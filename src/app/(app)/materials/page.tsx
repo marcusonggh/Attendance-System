@@ -77,21 +77,28 @@ export default async function MaterialsPage() {
         }
       />
 
-      <div className="grid grid-cols-3 gap-3 sm:max-w-md">
+      <div className="grid grid-cols-2 gap-3 sm:max-w-md">
         <Card>
           <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             Inventory value
           </p>
-          <p className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">
+          <p className="mt-1 text-xl font-semibold tabular-nums sm:text-2xl">
             {`RM${inventoryValue.toFixed(2)}`}
+          </p>
+          <p className="mt-0.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+            at average cost
           </p>
         </Card>
         <Card>
           <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             Units in stock
           </p>
-          <p className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">
+          <p className="mt-1 text-xl font-semibold tabular-nums sm:text-2xl">
             {totalUnits}
+          </p>
+          <p className="mt-0.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+            across {materials.filter((m) => m.active).length} material
+            {materials.filter((m) => m.active).length === 1 ? "" : "s"}
           </p>
         </Card>
       </div>
@@ -151,8 +158,8 @@ export default async function MaterialsPage() {
             material invoice for the chosen date&rsquo;s month.
           </p>
           <ActionForm action={issueMaterial} resetOnSuccess className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <Field label="Material" className="sm:col-span-2">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Field label="Material" className="col-span-2">
                 <Select name="material_id" required>
                   <option value="">Select material</option>
                   {materials
@@ -164,7 +171,7 @@ export default async function MaterialsPage() {
                     ))}
                 </Select>
               </Field>
-              <Field label="Student" className="sm:col-span-2">
+              <Field label="Student" className="col-span-2">
                 <Select name="student_id" required>
                   <option value="">Select student</option>
                   {students.map((s) => (
@@ -194,16 +201,16 @@ export default async function MaterialsPage() {
                   className={inputClass}
                 />
               </Field>
-            </div>
-            <div className="flex items-end gap-3">
-              <Field label="Note" className="flex-1">
+              <Field label="Note (optional)" className="col-span-2">
                 <input
                   name="notes"
                   placeholder="Given during Monday class"
                   className={inputClass}
                 />
               </Field>
-              <Button type="submit">Issue</Button>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit">Issue to student</Button>
             </div>
           </ActionForm>
         </Card>
