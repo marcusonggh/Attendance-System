@@ -1,15 +1,15 @@
 import { format } from "date-fns";
 import Link from "next/link";
-import { BookOpen, History, PackagePlus, Trash2 } from "lucide-react";
+import { BookOpen, History, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import type { Material, Student } from "@/lib/types";
 import {
-  addMaterial,
   issueMaterial,
   deleteMaterialWithUndo,
   restoreMaterial,
   toggleMaterialActive,
 } from "./actions";
+import { AddMaterialForm } from "./AddMaterialForm";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -91,80 +91,12 @@ export default async function MaterialsPage() {
         </Card>
       </div>
 
-      <Card>
-        <h2 className="mb-1 flex items-center gap-2 font-medium">
-          <PackagePlus className="h-4 w-4 text-teal-600" />
-          Add or top up material
-        </h2>
-        <p className="mb-4 text-xs text-zinc-500 dark:text-zinc-400">
-          If a material with the same name already exists, this tops up its
-          stock (quantity adds on, prices update); otherwise a new material
-          is created.
-        </p>
-        <ActionForm action={addMaterial} resetOnSuccess className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <Field label="Name" className="sm:col-span-2">
-              <input
-                name="name"
-                required
-                placeholder="Mandarin Workbook L3"
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Category">
-              <input
-                name="category"
-                placeholder="Book"
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Unit cost (RM)">
-              <input
-                name="unit_cost"
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Selling price (RM)">
-              <input
-                name="selling_price"
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Opening stock">
-              <input
-                name="quantity"
-                type="number"
-                min="0"
-                step="1"
-                defaultValue={0}
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Supplier">
-              <input
-                name="supplier"
-                placeholder="Popular Bookstore"
-                className={inputClass}
-              />
-            </Field>
-          </div>
-          <div className="flex items-end gap-3">
-            <Button type="submit">Add</Button>
-          </div>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Stock added here is recorded as a purchase movement (with the
-            supplier) so the ledger stays reconciled.
-          </p>
-        </ActionForm>
-      </Card>
+      <AddMaterialForm
+        existingMaterials={materials.map((m) => ({
+          name: m.name,
+          quantity: m.quantity,
+        }))}
+      />
 
       <div className="space-y-2">
         {materials.map((material) => (

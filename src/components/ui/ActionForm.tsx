@@ -20,6 +20,7 @@ export function ActionForm({
   className,
   resetOnSuccess = false,
   confirmMessage,
+  confirmSubmit,
   onResult,
 }: {
   action: Action;
@@ -27,6 +28,10 @@ export function ActionForm({
   className?: string;
   resetOnSuccess?: boolean;
   confirmMessage?: string;
+  // Inspect the form data at submit time and return a confirmation
+  // message to show (or null to submit without asking). Lets a form
+  // tailor the confirmation to what's about to happen.
+  confirmSubmit?: (formData: FormData) => string | null;
   onResult?: (result: ActionResult) => void;
 }) {
   const [state, formAction] = useActionState<ActionResult, FormData>(
@@ -90,7 +95,9 @@ export function ActionForm({
           });
           return;
         }
-        if (confirmMessage && !window.confirm(confirmMessage)) {
+        const message =
+          confirmSubmit?.(new FormData(e.currentTarget)) ?? confirmMessage;
+        if (message && !window.confirm(message)) {
           e.preventDefault();
           return;
         }
