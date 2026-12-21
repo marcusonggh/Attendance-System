@@ -44,12 +44,54 @@ export async function addMaterial(
     return { success: false, message: "Enter valid prices." };
   }
 
-  const initialQuantity = quantity ? parseQuantity(quantity) : 0;
-  if (initialQuantity === null) {
+  const addedQuantity = quantity ? parseQuantity(quantity) : 0;
+  if (addedQuantity === null) {
     return { success: false, message: "Quantity must be a whole number." };
   }
 
   const supabase = await createClient();
+
+  // One entry point for all stock-in: if a material with this name (case
+  // insensitive) already exists, top it up — quantity adds on, prices and
+  // category update to the submitted values, and the top-up is logged as
+  // a purchase movement. Otherwise a brand-new material is created.
+  const { data: existing } = await supabase
+    .from("materials")
+    .select("id, name, quantity")
+    .ilike("name", name)
+    .maybeSingle();
+
+  if (existing) {
+    const newQuantity = existing.quantity + addedQuantity;
+    const { error: updateError } = await supabase
+      .from("materials")
+      .update({
+        category,
+        unit_cost: unitCost,
+        selling_price: sellingPrice,
+        quantity: newQuantity,
+      })
+      .eq("id", existing.id);
+    if (updateError) {
+      return { success: false, message: "Failed to top up material." };
+    }
+
+    if (addedQuantity > 0) {
+      await supabase.from("stock_movements").insert({
+        material_id: existing.id,
+        type: "purchase",
+        quantity: addedQuantity,
+        unit_cost: unitCost,
+        supplier: supplier || null,
+      });
+    }
+
+    revalidateMaterialViews();
+    return {
+      success: true,
+      message: `${existing.name} topped up to ${newQuantity} (added ${addedQuantity}).`,
+    };
+  }
 
   const { data: material, error } = await supabase
     .from("materials")
@@ -58,7 +100,7 @@ export async function addMaterial(
       category,
       unit_cost: unitCost,
       selling_price: sellingPrice,
-      quantity: initialQuantity,
+      quantity: addedQuantity,
     })
     .select("id")
     .single();
@@ -71,11 +113,11 @@ export async function addMaterial(
   // ledger reconciles with the catalog from day one (no cost floating
   // outside the movement history). The supplier, if given, is captured
   // on that movement like any other purchase.
-  if (initialQuantity > 0) {
+  if (addedQuantity > 0) {
     await supabase.from("stock_movements").insert({
       material_id: material.id,
       type: "purchase",
-      quantity: initialQuantity,
+      quantity: addedQuantity,
       unit_cost: unitCost,
       supplier: supplier || null,
       notes: "Opening stock",

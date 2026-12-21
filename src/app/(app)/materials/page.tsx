@@ -5,7 +5,6 @@ import { createClient } from "@/lib/supabase/server";
 import type { Material, Student } from "@/lib/types";
 import {
   addMaterial,
-  purchaseMaterial,
   issueMaterial,
   deleteMaterialWithUndo,
   restoreMaterial,
@@ -76,10 +75,15 @@ export default async function MaterialsPage() {
       </div>
 
       <Card>
-        <h2 className="mb-4 flex items-center gap-2 font-medium">
+        <h2 className="mb-1 flex items-center gap-2 font-medium">
           <PackagePlus className="h-4 w-4 text-teal-600" />
-          Add material
+          Add or top up material
         </h2>
+        <p className="mb-4 text-xs text-zinc-500 dark:text-zinc-400">
+          If a material with the same name already exists, this tops up its
+          stock (quantity adds on, prices update); otherwise a new material
+          is created.
+        </p>
         <ActionForm action={addMaterial} resetOnSuccess className="space-y-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Field label="Name" className="sm:col-span-2">
@@ -139,9 +143,8 @@ export default async function MaterialsPage() {
             <Button type="submit">Add</Button>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Opening stock is recorded as a purchase movement (note
-            &ldquo;Opening stock&rdquo;) so the ledger stays reconciled —
-            include the supplier you bought it from.
+            Stock added here is recorded as a purchase movement (with the
+            supplier) so the ledger stays reconciled.
           </p>
         </ActionForm>
       </Card>
@@ -176,45 +179,6 @@ export default async function MaterialsPage() {
             </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                <ActionForm action={purchaseMaterial} className="flex flex-wrap items-end gap-2">
-                  <input type="hidden" name="material_id" value={material.id} />
-                  <input
-                    name="quantity"
-                    type="number"
-                    min="1"
-                    step="1"
-                    required
-                    defaultValue={1}
-                    aria-label={`Quantity of ${material.name} to buy`}
-                    className={`w-16 ${inputClass}`}
-                  />
-                  <input
-                    name="unit_cost"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    required
-                    defaultValue={Number(material.unit_cost)}
-                    aria-label={`Unit cost of ${material.name}`}
-                    className={`w-24 ${inputClass}`}
-                  />
-                  <input
-                    name="date"
-                    type="date"
-                    defaultValue={today}
-                    aria-label="Purchase date"
-                    className={inputClass}
-                  />
-                  <input
-                    name="supplier"
-                    placeholder="Supplier"
-                    aria-label={`Supplier for ${material.name}`}
-                    className={inputClass}
-                  />
-                  <Button type="submit" variant="secondary" size="sm">
-                    Buy
-                  </Button>
-                </ActionForm>
                 <UndoableDeleteButton
                   deleteArgs={material.id}
                   onDelete={deleteMaterialWithUndo}
