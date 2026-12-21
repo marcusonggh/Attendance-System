@@ -37,7 +37,7 @@ export async function addMaterial(
   const unitCost = parseMoney(String(formData.get("unit_cost") ?? ""));
   const sellingPrice = parseMoney(String(formData.get("selling_price") ?? ""));
   const quantity = String(formData.get("quantity") ?? "").trim();
-  const lowStock = String(formData.get("low_stock_threshold") ?? "").trim();
+  const supplier = String(formData.get("supplier") ?? "").trim();
 
   if (!name) return { success: false, message: "Name is required." };
   if (unitCost === null || sellingPrice === null) {
@@ -47,10 +47,6 @@ export async function addMaterial(
   const initialQuantity = quantity ? parseQuantity(quantity) : 0;
   if (initialQuantity === null) {
     return { success: false, message: "Quantity must be a whole number." };
-  }
-  const threshold = lowStock ? parseQuantity(lowStock) : 2;
-  if (threshold === null) {
-    return { success: false, message: "Low-stock level must be a whole number." };
   }
 
   const supabase = await createClient();
@@ -63,7 +59,6 @@ export async function addMaterial(
       unit_cost: unitCost,
       selling_price: sellingPrice,
       quantity: initialQuantity,
-      low_stock_threshold: threshold,
     })
     .select("id")
     .single();
@@ -72,15 +67,17 @@ export async function addMaterial(
     return { success: false, message: "Failed to add material." };
   }
 
-  // Opening stock is recorded as an initial purchase movement with the
-  // supplier left blank, so the ledger reconciles with the catalog from
-  // day one (no cost floating outside the movement history).
+  // Opening stock is recorded as an initial purchase movement so the
+  // ledger reconciles with the catalog from day one (no cost floating
+  // outside the movement history). The supplier, if given, is captured
+  // on that movement like any other purchase.
   if (initialQuantity > 0) {
     await supabase.from("stock_movements").insert({
       material_id: material.id,
       type: "purchase",
       quantity: initialQuantity,
       unit_cost: unitCost,
+      supplier: supplier || null,
       notes: "Opening stock",
     });
   }
@@ -98,15 +95,10 @@ export async function updateMaterial(
   const category = String(formData.get("category") ?? "").trim();
   const unitCost = parseMoney(String(formData.get("unit_cost") ?? ""));
   const sellingPrice = parseMoney(String(formData.get("selling_price") ?? ""));
-  const lowStock = String(formData.get("low_stock_threshold") ?? "").trim();
 
   if (!id || !name) return { success: false, message: "Name is required." };
   if (unitCost === null || sellingPrice === null) {
     return { success: false, message: "Enter valid prices." };
-  }
-  const threshold = lowStock ? parseQuantity(lowStock) : 2;
-  if (threshold === null) {
-    return { success: false, message: "Low-stock level must be a whole number." };
   }
 
   const supabase = await createClient();
@@ -117,7 +109,6 @@ export async function updateMaterial(
       category,
       unit_cost: unitCost,
       selling_price: sellingPrice,
-      low_stock_threshold: threshold,
     })
     .eq("id", id);
 

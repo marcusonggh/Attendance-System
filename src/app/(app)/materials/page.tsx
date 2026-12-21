@@ -37,9 +37,6 @@ export default async function MaterialsPage() {
   const totalUnits = materials
     .filter((m) => m.active)
     .reduce((sum, m) => sum + m.quantity, 0);
-  const lowStock = materials.filter(
-    (m) => m.active && m.quantity <= m.low_stock_threshold,
-  );
 
   const today = format(new Date(), "yyyy-MM-dd");
 
@@ -74,14 +71,6 @@ export default async function MaterialsPage() {
           </p>
           <p className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">
             {totalUnits}
-          </p>
-        </Card>
-        <Card>
-          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Low stock
-          </p>
-          <p className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">
-            {lowStock.length}
           </p>
         </Card>
       </div>
@@ -138,58 +127,53 @@ export default async function MaterialsPage() {
                 className={inputClass}
               />
             </Field>
-          </div>
-          <div className="flex items-end gap-3">
-            <Field label="Low stock at">
+            <Field label="Supplier (for opening stock)">
               <input
-                name="low_stock_threshold"
-                type="number"
-                min="0"
-                step="1"
-                defaultValue={2}
+                name="supplier"
+                placeholder="Popular Bookstore"
                 className={inputClass}
               />
             </Field>
+          </div>
+          <div className="flex items-end gap-3">
             <Button type="submit">Add</Button>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Opening stock is recorded as a purchase movement (supplier blank,
-            note &ldquo;Opening stock&rdquo;) so the ledger stays reconciled.
+            Opening stock is recorded as a purchase movement (note
+            &ldquo;Opening stock&rdquo;) so the ledger stays reconciled —
+            include the supplier you bought it from.
           </p>
         </ActionForm>
       </Card>
 
       <div className="space-y-2">
-        {materials.map((material) => {
-          const isLow = material.quantity <= material.low_stock_threshold;
-          return (
-            <Card key={material.id}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <BookOpen className="h-4 w-4 text-zinc-400" />
-                  <div>
-                    <p className="font-medium">
-                      {material.name}
-                      {!material.active && (
-                        <span className="ml-2">
-                          <Badge tone="neutral">Archived</Badge>
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                      {material.category || "Uncategorized"} · cost{" "}
-                      {`RM${Number(material.unit_cost).toFixed(2)}`} · sell{" "}
-                      {`RM${Number(material.selling_price).toFixed(2)}`}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-lg font-semibold tabular-nums">
-                    {material.quantity}
-                  </span>
-                  {isLow && <Badge tone="warning">Low</Badge>}
+        {materials.map((material) => (
+          <Card key={material.id}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-zinc-400" />
+                <div>
+                  <p className="font-medium">
+                    {material.name}
+                    {!material.active && (
+                      <span className="ml-2">
+                        <Badge tone="neutral">Archived</Badge>
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {material.category || "Uncategorized"} · cost{" "}
+                    {`RM${Number(material.unit_cost).toFixed(2)}`} · sell{" "}
+                    {`RM${Number(material.selling_price).toFixed(2)}`}
+                  </p>
                 </div>
               </div>
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-semibold tabular-nums">
+                  {material.quantity}
+                </span>
+              </div>
+            </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
                 <ActionForm action={purchaseMaterial} className="flex flex-wrap items-end gap-2">
@@ -249,8 +233,7 @@ export default async function MaterialsPage() {
                 </ActionForm>
               </div>
             </Card>
-          );
-        })}
+          ))}
         {materials.length === 0 && (
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
             No materials yet — add your first book above.

@@ -116,7 +116,6 @@ export interface Material {
   unit_cost: number;
   selling_price: number;
   quantity: number;
-  low_stock_threshold: number;
   active: boolean;
   created_at: string;
 }
