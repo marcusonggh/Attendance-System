@@ -105,6 +105,53 @@ export interface Invoice {
   created_at: string;
 }
 
+// ---------------------------------------------------------------------------
+// Materials & inventory
+// ---------------------------------------------------------------------------
+
+export interface Material {
+  id: string;
+  name: string;
+  category: string;
+  unit_cost: number;
+  selling_price: number;
+  quantity: number;
+  low_stock_threshold: number;
+  active: boolean;
+  created_at: string;
+}
+
+export type StockMovementType = "purchase" | "issue";
+
+export interface StockMovement {
+  id: string;
+  material_id: string;
+  type: StockMovementType;
+  quantity: number;
+  // Cost per unit the teacher paid (purchases) or the material's cost at
+  // issue time (issues, snapshot).
+  unit_cost: number;
+  // Selling price charged to the parent at issue time (snapshot). Null for
+  // purchases.
+  unit_price: number | null;
+  supplier: string | null;
+  student_id: string | null;
+  notes: string | null;
+  date: string;
+  created_at: string;
+}
+
+export interface MaterialInvoice {
+  id: string;
+  student_id: string;
+  year_month: string;
+  items_count: number;
+  amount_owed: number;
+  status: "paid" | "unpaid";
+  paid_at: string | null;
+  created_at: string;
+}
+
 export type ActionResult = { success: boolean; message: string } | undefined;
 
 export const WEEKDAY_LABELS = [

@@ -12,7 +12,9 @@ import type {
   ClassSession,
   Enrollment,
   Invoice,
+  MaterialInvoice,
   RateCard,
+  StockMovement,
   Student,
   StudentRate,
 } from "@/lib/types";
@@ -26,7 +28,16 @@ import {
   finalizeAllInvoices,
   markAllPaid,
 } from "./actions";
+import {
+  finalizeMaterialInvoice,
+  toggleMaterialInvoicePaid,
+  deleteMaterialInvoiceWithUndo,
+  restoreMaterialInvoice,
+  finalizeAllMaterialInvoices,
+  markAllMaterialInvoicesPaid,
+} from "../materials/invoiceActions";
 import { ShareInvoiceButton } from "./ShareInvoiceButton";
+import { ShareMaterialInvoiceButton } from "./ShareMaterialInvoiceButton";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -62,6 +73,8 @@ export default async function InvoicesPage({
     { data: invoiceRows },
     { data: rateData },
     { data: studentRateData },
+    { data: materialInvoiceRows },
+    { data: issueRows },
   ] = await Promise.all([
     supabase.from("students").select("*"),
     supabase.from("enrollments").select("*"),
@@ -74,6 +87,13 @@ export default async function InvoicesPage({
     supabase.from("invoices").select("*").eq("year_month", month),
     supabase.from("rate_card").select("*"),
     supabase.from("student_rates").select("*"),
+    supabase.from("material_invoices").select("*").eq("year_month", month),
+    supabase
+      .from("stock_movements")
+      .select("*")
+      .eq("type", "issue")
+      .gte("date", monthStartStr)
+      .lte("date", monthEndStr),
   ]);
 
   const students = (studentsData ?? []) as Student[];
@@ -83,8 +103,53 @@ export default async function InvoicesPage({
   const invoices = (invoiceRows ?? []) as Invoice[];
   const rateCard = (rateData ?? []) as RateCard[];
   const studentRates = (studentRateData ?? []) as StudentRate[];
+  const materialInvoices = (materialInvoiceRows ?? []) as MaterialInvoice[];
+  const issues = (issueRows ?? []) as StockMovement[];
 
   const studentIds = Array.from(new Set(enrollments.map((e) => e.student_id)));
+
+  // Live per-student material totals for the selected month (live math is
+  // the fallback when a material invoice isn't finalized yet, mirroring
+  // how tuition rows work below).
+  const materialIssuesByStudent = new Map<string, StockMovement[]>();
+  for (const issue of issues) {
+    if (!issue.student_id) continue;
+    const list = materialIssuesByStudent.get(issue.student_id) ?? [];
+    list.push(issue);
+    materialIssuesByStudent.set(issue.student_id, list);
+  }
+  const materialRows = studentIds
+    .filter(
+      (studentId) =>
+        materialIssuesByStudent.has(studentId) ||
+        materialInvoices.some((inv) => inv.student_id === studentId),
+    )
+    .map((studentId) => {
+      const student = studentById.get(studentId);
+      const studentIssues = materialIssuesByStudent.get(studentId) ?? [];
+      const liveCount = studentIssues.length;
+      const liveAmount = studentIssues.reduce(
+        (sum, i) => sum + Number(i.unit_price ?? 0) * i.quantity,
+        0,
+      );
+      const materialInvoice = materialInvoices.find(
+        (inv) => inv.student_id === studentId,
+      );
+      return {
+        studentId,
+        student,
+        liveCount,
+        liveAmount,
+        materialInvoice,
+        count: materialInvoice ? materialInvoice.items_count : liveCount,
+        amount: materialInvoice
+          ? Number(materialInvoice.amount_owed)
+          : liveAmount,
+        isStale: !!materialInvoice && Number(materialInvoice.amount_owed) !== liveAmount,
+      };
+    })
+    .filter((row): row is typeof row & { student: Student } => !!row.student)
+    .sort((a, b) => a.student.name.localeCompare(b.student.name));
 
   const rows = studentIds
     .map((studentId) => {
@@ -133,6 +198,11 @@ export default async function InvoicesPage({
     .filter((r) => r.invoice?.status === "paid")
     .reduce((sum, r) => sum + Number(r.amountOwed), 0);
   const monthUnpaid = monthTotal - monthPaid;
+
+  const materialTotal = materialRows.reduce((sum, r) => sum + r.amount, 0);
+  const materialPaid = materialRows
+    .filter((r) => r.materialInvoice?.status === "paid")
+    .reduce((sum, r) => sum + r.amount, 0);
 
   return (
     <div className="space-y-6">
@@ -345,6 +415,116 @@ export default async function InvoicesPage({
           </p>
         )}
       </div>
+
+      {materialRows.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-medium">Material invoices</h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Books and supplies issued this month — separate from tuition.
+              {` Total RM${materialTotal.toFixed(2)}`}
+              {materialPaid > 0 && ` · paid RM${materialPaid.toFixed(2)}`}
+            </p>
+          </div>
+          {materialRows.map(
+            ({ studentId, student, count, amount, materialInvoice, isStale }) => (
+              <Card key={`material-${studentId}`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <p className="font-medium">{student.name}</p>
+                    {!student.active && <Badge tone="neutral">Inactive</Badge>}
+                    {materialInvoice && (
+                      <Badge tone={materialInvoice.status === "paid" ? "success" : "warning"}>
+                        {materialInvoice.status === "paid" ? "Paid" : "Unpaid"}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-lg font-semibold tabular-nums">
+                    {`RM${amount.toFixed(2)}`}
+                  </p>
+                </div>
+
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  {count} item{count === 1 ? "" : "s"} issued
+                  {isStale && " (amount differs from current issues)"}
+                </p>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                  <ShareMaterialInvoiceButton
+                    studentId={studentId}
+                    yearMonth={month}
+                    studentName={student.name}
+                    monthLabel={monthLabel}
+                    amountOwed={amount}
+                    contact={student.parent_contact}
+                  />
+                  {materialInvoice ? (
+                    <>
+                      <ActionForm action={toggleMaterialInvoicePaid}>
+                        <input type="hidden" name="id" value={materialInvoice.id} />
+                        <input type="hidden" name="status" value={materialInvoice.status} />
+                        <Button type="submit" variant="secondary" size="sm">
+                          Mark {materialInvoice.status === "paid" ? "unpaid" : "paid"}
+                        </Button>
+                      </ActionForm>
+                      <ActionForm action={finalizeMaterialInvoice}>
+                        <input type="hidden" name="student_id" value={studentId} />
+                        <input type="hidden" name="year_month" value={month} />
+                        <Button type="submit" variant="secondary" size="sm">
+                          Re-finalize
+                        </Button>
+                      </ActionForm>
+                      <a
+                        href={`/materials/print?student=${studentId}&month=${month}`}
+                        target="_blank"
+                        className={navLinkClass}
+                      >
+                        <Printer className="h-4 w-4" />
+                      </a>
+                      <UndoableDeleteButton
+                        deleteArgs={materialInvoice.id}
+                        onDelete={deleteMaterialInvoiceWithUndo}
+                        onRestore={restoreMaterialInvoice}
+                        confirmMessage="Delete this material invoice? This can't be undone."
+                        ariaLabel="Delete material invoice"
+                        className="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-300 text-zinc-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-red-800 dark:hover:bg-red-950 dark:hover:text-red-400"
+                        icon={<Trash2 className="h-4 w-4" />}
+                      />
+                    </>
+                  ) : (
+                    <ActionForm action={finalizeMaterialInvoice}>
+                      <input type="hidden" name="student_id" value={studentId} />
+                      <input type="hidden" name="year_month" value={month} />
+                      <Button type="submit" size="sm">
+                        Finalize invoice
+                      </Button>
+                    </ActionForm>
+                  )}
+                </div>
+              </Card>
+            ),
+          )}
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <AsyncActionButton
+              variant="secondary"
+              size="sm"
+              action={finalizeAllMaterialInvoices}
+              actionArgs={month}
+            >
+              Finalize all materials
+            </AsyncActionButton>
+            <AsyncActionButton
+              variant="secondary"
+              size="sm"
+              confirmMessage="Mark every unpaid material invoice this month as paid?"
+              action={markAllMaterialInvoicesPaid}
+              actionArgs={month}
+            >
+              Mark all material invoices paid
+            </AsyncActionButton>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

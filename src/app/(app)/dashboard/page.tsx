@@ -1,5 +1,5 @@
 import { addMonths, endOfMonth, format, parseISO, startOfMonth } from "date-fns";
-import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Package } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getEffectiveRate, overlapsMonth, subjectLabel } from "@/lib/rateCard";
 import type {
@@ -7,7 +7,9 @@ import type {
   ClassSession,
   Enrollment,
   Invoice,
+  Material,
   RateCard,
+  StockMovement,
   StudentRate,
 } from "@/lib/types";
 import DashboardCharts from "./DashboardCharts";
@@ -89,6 +91,8 @@ export default async function DashboardPage({
     { data: enrollmentData },
     { data: rateCardData },
     { data: studentRateData },
+    { data: materialRows },
+    { data: movementRows },
   ] = await Promise.all([
     supabase
       .from("sessions")
@@ -106,6 +110,12 @@ export default async function DashboardPage({
     supabase.from("enrollments").select("*"),
     supabase.from("rate_card").select("*"),
     supabase.from("student_rates").select("*"),
+    supabase.from("materials").select("*"),
+    supabase
+      .from("stock_movements")
+      .select("*")
+      .gte("date", `${year}-01-01`)
+      .lte("date", yearEndStr),
   ]);
 
   // Rescheduled slots didn't actually happen on their original date — they
@@ -122,6 +132,30 @@ export default async function DashboardPage({
   const enrollments = (enrollmentData ?? []) as Enrollment[];
   const rateCard = (rateCardData ?? []) as RateCard[];
   const studentRates = (studentRateData ?? []) as StudentRate[];
+  const materials = (materialRows ?? []) as Material[];
+  const movements = (movementRows ?? []) as StockMovement[];
+
+  // Material cost tracking: money invested = purchases (unit_cost × qty).
+  // Shown for the selected month and for the whole selected year, plus
+  // stock on hand valued at cost.
+  const purchases = movements.filter((m) => m.type === "purchase");
+  const monthInvested = purchases
+    .filter((m) => m.date.slice(0, 7) === month)
+    .reduce((sum, m) => sum + Number(m.unit_cost) * m.quantity, 0);
+  const yearInvested = purchases.reduce(
+    (sum, m) => sum + Number(m.unit_cost) * m.quantity,
+    0,
+  );
+  const inventoryValue = materials
+    .filter((m) => m.active)
+    .reduce((sum, m) => sum + Number(m.unit_cost) * m.quantity, 0);
+  const monthIssues = movements.filter(
+    (m) => m.type === "issue" && m.date.slice(0, 7) === month,
+  );
+  const monthBilled = monthIssues.reduce(
+    (sum, m) => sum + Number(m.unit_price ?? 0) * m.quantity,
+    0,
+  );
   const studentIdByEnrollmentId = new Map(
     enrollments.map((e) => [e.id, e.student_id]),
   );
@@ -293,6 +327,52 @@ export default async function DashboardPage({
           tone="warning"
         />
       </div>
+
+      <Card>
+        <h2 className="mb-1 flex items-center gap-2 font-medium">
+          <Package className="h-4 w-4 text-teal-600" />
+          Materials
+        </h2>
+        <p className="mb-4 text-xs text-zinc-500 dark:text-zinc-400">
+          What you invested in books and supplies — month view, with the
+          year ({year}) and all-time stock alongside. Billed is what parents
+          were charged for items issued in {monthLabel}.
+        </p>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div>
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              Invested this month
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+              {`RM${monthInvested.toFixed(2)}`}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              Invested in {year}
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">
+              {`RM${yearInvested.toFixed(2)}`}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              Billed this month
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums text-teal-700 dark:text-teal-300">
+              {`RM${monthBilled.toFixed(2)}`}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              Stock value (at cost)
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">
+              {`RM${inventoryValue.toFixed(2)}`}
+            </p>
+          </div>
+        </div>
+      </Card>
 
       {revenueBySubject.length > 0 && (
         <Card>

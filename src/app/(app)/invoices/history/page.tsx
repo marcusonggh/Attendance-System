@@ -2,12 +2,25 @@ import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import type { Student, Invoice } from "@/lib/types";
+import type { Student, Invoice, MaterialInvoice } from "@/lib/types";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { PageHeader } from "@/components/ui/PageHeader";
 
 type StatusFilter = "all" | "paid" | "unpaid";
+
+interface HistoryRow {
+  key: string;
+  studentId: string;
+  name: string;
+  yearMonth: string;
+  status: "paid" | "unpaid";
+  paidAt: string | null;
+  // Tuition invoices show sessions attended; material invoices show item count.
+  detail: string;
+  amount: number;
+  kind: "tuition" | "material";
+}
 
 export default async function InvoiceHistoryPage({
   searchParams,
@@ -20,25 +33,62 @@ export default async function InvoiceHistoryPage({
 
   const supabase = await createClient();
 
-  const [{ data: invoiceRows }, { data: studentsData }] = await Promise.all([
-    supabase.from("invoices").select("*").order("year_month", { ascending: false }),
-    supabase.from("students").select("*"),
-  ]);
+  const [{ data: invoiceRows }, { data: materialInvoiceRows }, { data: studentsData }] =
+    await Promise.all([
+      supabase.from("invoices").select("*").order("year_month", { ascending: false }),
+      supabase
+        .from("material_invoices")
+        .select("*")
+        .order("year_month", { ascending: false }),
+      supabase.from("students").select("*"),
+    ]);
 
   const students = (studentsData ?? []) as Student[];
   const studentById = new Map(students.map((s) => [s.id, s]));
 
-  function nameFor(invoice: Invoice) {
-    return studentById.get(invoice.student_id)?.name ?? "Unknown student";
+  function nameFor(studentId: string) {
+    return studentById.get(studentId)?.name ?? "Unknown student";
   }
 
-  const invoices = ((invoiceRows ?? []) as Invoice[])
+  const tuitionRows: HistoryRow[] = ((invoiceRows ?? []) as Invoice[]).map(
+    (invoice) => ({
+      key: `tuition-${invoice.id}`,
+      studentId: invoice.student_id,
+      name: nameFor(invoice.student_id),
+      yearMonth: invoice.year_month,
+      status: invoice.status,
+      paidAt: invoice.paid_at,
+      detail: `${invoice.sessions_attended} session${
+        invoice.sessions_attended === 1 ? "" : "s"
+      }`,
+      amount: Number(invoice.amount_owed),
+      kind: "tuition",
+    }),
+  );
+
+  const materialHistoryRows: HistoryRow[] = (
+    (materialInvoiceRows ?? []) as MaterialInvoice[]
+  ).map((invoice) => ({
+    key: `material-${invoice.id}`,
+    studentId: invoice.student_id,
+    name: nameFor(invoice.student_id),
+    yearMonth: invoice.year_month,
+    status: invoice.status,
+    paidAt: invoice.paid_at,
+    detail: `${invoice.items_count} material item${
+      invoice.items_count === 1 ? "" : "s"
+    }`,
+    amount: Number(invoice.amount_owed),
+    kind: "material",
+  }));
+
+  const invoices = [...tuitionRows, ...materialHistoryRows]
     .filter((inv) => statusFilter === "all" || inv.status === statusFilter)
     .sort((a, b) => {
-      if (a.year_month !== b.year_month) {
-        return a.year_month < b.year_month ? 1 : -1;
+      if (a.yearMonth !== b.yearMonth) {
+        return a.yearMonth < b.yearMonth ? 1 : -1;
       }
-      return nameFor(a).localeCompare(nameFor(b));
+      return a.name.localeCompare(b.name);
     });
 
   const tabs: { key: StatusFilter; label: string }[] = [
@@ -81,33 +131,43 @@ export default async function InvoiceHistoryPage({
       <div className="space-y-2">
         {invoices.map((invoice) => (
           <Card
-            key={invoice.id}
+            key={invoice.key}
             className="flex flex-wrap items-center justify-between gap-4"
           >
             <div className="min-w-40 flex-1">
-              <p className="font-medium">{nameFor(invoice)}</p>
+              <p className="font-medium">
+                {invoice.name}
+                {invoice.kind === "material" && (
+                  <span className="ml-2 align-middle">
+                    <Badge tone="accent">Material</Badge>
+                  </span>
+                )}
+              </p>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {format(parseISO(`${invoice.year_month}-01`), "MMMM yyyy")} ·{" "}
-                {invoice.sessions_attended} session
-                {invoice.sessions_attended === 1 ? "" : "s"}
+                {format(parseISO(`${invoice.yearMonth}-01`), "MMMM yyyy")} ·{" "}
+                {invoice.detail}
               </p>
             </div>
 
             <p className="text-lg font-semibold tabular-nums">
-              {`RM${Number(invoice.amount_owed).toFixed(2)}`}
+              {`RM${invoice.amount.toFixed(2)}`}
             </p>
 
             <div className="flex items-center gap-2">
               <Badge tone={invoice.status === "paid" ? "success" : "warning"}>
                 {invoice.status === "paid" ? "Paid" : "Unpaid"}
               </Badge>
-              {invoice.status === "paid" && invoice.paid_at && (
+              {invoice.status === "paid" && invoice.paidAt && (
                 <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  on {format(parseISO(invoice.paid_at), "MMM d, yyyy")}
+                  on {format(parseISO(invoice.paidAt), "MMM d, yyyy")}
                 </span>
               )}
               <a
-                href={`/invoices/print?student=${invoice.student_id}&month=${invoice.year_month}`}
+                href={
+                  invoice.kind === "material"
+                    ? `/materials/print?student=${invoice.studentId}&month=${invoice.yearMonth}`
+                    : `/invoices/print?student=${invoice.studentId}&month=${invoice.yearMonth}`
+                }
                 target="_blank"
                 className="text-xs text-teal-700 underline hover:text-teal-800"
               >

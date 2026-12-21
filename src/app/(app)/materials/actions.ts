@@ -1,0 +1,351 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { endOfMonth, format, parseISO, startOfMonth } from "date-fns";
+import { createClient } from "@/lib/supabase/server";
+import type {
+  ActionResult,
+  Material,
+  StockMovement,
+} from "@/lib/types";
+import { movementYearMonth } from "@/lib/materialInvoice";
+
+function revalidateMaterialViews() {
+  revalidatePath("/materials");
+  revalidatePath("/materials/history");
+  revalidatePath("/invoices");
+  revalidatePath("/dashboard");
+}
+
+function parseMoney(raw: string): number | null {
+  if (!raw) return 0;
+  const n = Number(raw);
+  return Number.isNaN(n) || n < 0 ? null : n;
+}
+
+function parseQuantity(raw: string): number | null {
+  const n = Number(raw);
+  return Number.isNaN(n) || !Number.isInteger(n) || n <= 0 ? null : n;
+}
+
+export async function addMaterial(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const name = String(formData.get("name") ?? "").trim();
+  const category = String(formData.get("category") ?? "").trim();
+  const unitCost = parseMoney(String(formData.get("unit_cost") ?? ""));
+  const sellingPrice = parseMoney(String(formData.get("selling_price") ?? ""));
+  const quantity = String(formData.get("quantity") ?? "").trim();
+  const lowStock = String(formData.get("low_stock_threshold") ?? "").trim();
+
+  if (!name) return { success: false, message: "Name is required." };
+  if (unitCost === null || sellingPrice === null) {
+    return { success: false, message: "Enter valid prices." };
+  }
+
+  const initialQuantity = quantity ? parseQuantity(quantity) : 0;
+  if (initialQuantity === null) {
+    return { success: false, message: "Quantity must be a whole number." };
+  }
+  const threshold = lowStock ? parseQuantity(lowStock) : 2;
+  if (threshold === null) {
+    return { success: false, message: "Low-stock level must be a whole number." };
+  }
+
+  const supabase = await createClient();
+
+  const { data: material, error } = await supabase
+    .from("materials")
+    .insert({
+      name,
+      category,
+      unit_cost: unitCost,
+      selling_price: sellingPrice,
+      quantity: initialQuantity,
+      low_stock_threshold: threshold,
+    })
+    .select("id")
+    .single();
+
+  if (error || !material) {
+    return { success: false, message: "Failed to add material." };
+  }
+
+  // Opening stock is recorded as an initial purchase movement with the
+  // supplier left blank, so the ledger reconciles with the catalog from
+  // day one (no cost floating outside the movement history).
+  if (initialQuantity > 0) {
+    await supabase.from("stock_movements").insert({
+      material_id: material.id,
+      type: "purchase",
+      quantity: initialQuantity,
+      unit_cost: unitCost,
+      notes: "Opening stock",
+    });
+  }
+
+  revalidateMaterialViews();
+  return { success: true, message: `${name} added.` };
+}
+
+export async function updateMaterial(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const category = String(formData.get("category") ?? "").trim();
+  const unitCost = parseMoney(String(formData.get("unit_cost") ?? ""));
+  const sellingPrice = parseMoney(String(formData.get("selling_price") ?? ""));
+  const lowStock = String(formData.get("low_stock_threshold") ?? "").trim();
+
+  if (!id || !name) return { success: false, message: "Name is required." };
+  if (unitCost === null || sellingPrice === null) {
+    return { success: false, message: "Enter valid prices." };
+  }
+  const threshold = lowStock ? parseQuantity(lowStock) : 2;
+  if (threshold === null) {
+    return { success: false, message: "Low-stock level must be a whole number." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("materials")
+    .update({
+      name,
+      category,
+      unit_cost: unitCost,
+      selling_price: sellingPrice,
+      low_stock_threshold: threshold,
+    })
+    .eq("id", id);
+
+  if (error) return { success: false, message: "Failed to save changes." };
+
+  revalidateMaterialViews();
+  return { success: true, message: "Material updated." };
+}
+
+export async function purchaseMaterial(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const materialId = String(formData.get("material_id") ?? "");
+  const quantity = parseQuantity(String(formData.get("quantity") ?? ""));
+  const unitCost = parseMoney(String(formData.get("unit_cost") ?? ""));
+  const supplier = String(formData.get("supplier") ?? "").trim();
+  const notes = String(formData.get("notes") ?? "").trim();
+  const date = String(formData.get("date") ?? "") || format(new Date(), "yyyy-MM-dd");
+
+  if (!materialId) return { success: false, message: "Missing material." };
+  if (quantity === null) {
+    return { success: false, message: "Quantity must be a whole number." };
+  }
+  if (unitCost === null) {
+    return { success: false, message: "Enter a valid unit cost." };
+  }
+
+  const supabase = await createClient();
+  const { data: material } = await supabase
+    .from("materials")
+    .select("id, name, quantity, unit_cost")
+    .eq("id", materialId)
+    .single();
+
+  if (!material) return { success: false, message: "Material not found." };
+
+  const { error: movementError } = await supabase.from("stock_movements").insert({
+    material_id: materialId,
+    type: "purchase",
+    quantity,
+    unit_cost: unitCost,
+    supplier: supplier || null,
+    notes: notes || null,
+    date,
+  });
+  if (movementError) return { success: false, message: "Failed to record purchase." };
+
+  const { error: stockError } = await supabase
+    .from("materials")
+    .update({ quantity: material.quantity + quantity, unit_cost: unitCost })
+    .eq("id", materialId);
+  if (stockError) {
+    return { success: false, message: "Stock updated but purchase row failed — check history." };
+  }
+
+  revalidateMaterialViews();
+  return {
+    success: true,
+    message: `Bought ${quantity} × ${material.name} (RM${unitCost.toFixed(2)}/unit).`,
+  };
+}
+
+export async function issueMaterial(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const materialId = String(formData.get("material_id") ?? "");
+  const studentId = String(formData.get("student_id") ?? "");
+  const quantity = parseQuantity(String(formData.get("quantity") ?? ""));
+  const notes = String(formData.get("notes") ?? "").trim();
+  const date = String(formData.get("date") ?? "") || format(new Date(), "yyyy-MM-dd");
+
+  if (!materialId || !studentId) {
+    return { success: false, message: "Pick a material and a student." };
+  }
+  if (quantity === null) {
+    return { success: false, message: "Quantity must be a whole number." };
+  }
+
+  const supabase = await createClient();
+  const { data: material } = await supabase
+    .from("materials")
+    .select("id, name, quantity, unit_cost, selling_price")
+    .eq("id", materialId)
+    .single();
+
+  if (!material) return { success: false, message: "Material not found." };
+  if (material.quantity < quantity) {
+    return {
+      success: false,
+      message: `Only ${material.quantity} × ${material.name} in stock — buy more first.`,
+    };
+  }
+
+  const { error: movementError } = await supabase.from("stock_movements").insert({
+    material_id: materialId,
+    type: "issue",
+    quantity,
+    unit_cost: material.unit_cost,
+    unit_price: material.selling_price,
+    student_id: studentId,
+    notes: notes || null,
+    date,
+  });
+  if (movementError) return { success: false, message: "Failed to record issue." };
+
+  const { error: stockError } = await supabase
+    .from("materials")
+    .update({ quantity: material.quantity - quantity })
+    .eq("id", materialId);
+  if (stockError) {
+    return { success: false, message: "Movement saved but stock update failed — check inventory." };
+  }
+
+  // If that month's material invoice is already finalized and unpaid, keep
+  // its amount in sync so the statement parents see stays correct; if it's
+  // paid, leave the snapshot untouched and note the discrepancy in history.
+  const yearMonth = movementYearMonth({ date });
+  if (yearMonth) {
+    const { data: existingInvoice } = await supabase
+      .from("material_invoices")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("year_month", yearMonth)
+      .maybeSingle();
+
+    if (existingInvoice && existingInvoice.status === "unpaid") {
+      const monthStart = startOfMonth(parseISO(`${yearMonth}-01`));
+      const monthStartStr = format(monthStart, "yyyy-MM-dd");
+      const monthEndStr = format(endOfMonth(monthStart), "yyyy-MM-dd");
+      const { data: issueRows } = await supabase
+        .from("stock_movements")
+        .select("quantity, unit_price, material_id")
+        .eq("type", "issue")
+        .eq("student_id", studentId)
+        .gte("date", monthStartStr)
+        .lte("date", monthEndStr);
+      const lines = (issueRows ?? []) as Pick<
+        StockMovement,
+        "quantity" | "unit_price" | "material_id"
+      >[];
+      // Recompute from live data, falling back to the material's current
+      // selling price for movements lacking a price snapshot.
+      const { data: materialRows } = await supabase
+        .from("materials")
+        .select("id, selling_price");
+      const priceById = new Map(
+        ((materialRows ?? []) as Material[]).map((m) => [m.id, Number(m.selling_price)]),
+      );
+      const amount = lines.reduce(
+        (sum, l) =>
+          sum +
+          (l.unit_price !== null ? Number(l.unit_price) : (priceById.get(l.material_id) ?? 0)) *
+            l.quantity,
+        0,
+      );
+      await supabase
+        .from("material_invoices")
+        .update({ items_count: lines.length, amount_owed: amount })
+        .eq("id", existingInvoice.id);
+    }
+  }
+
+  revalidateMaterialViews();
+  return {
+    success: true,
+    message: `${quantity} × ${material.name} issued — billed on the ${format(
+      startOfMonth(parseISO(`${date.slice(0, 7)}-01`)),
+      "MMMM",
+    )} material invoice.`,
+  };
+}
+
+export async function deleteMaterialWithUndo(
+  id: string,
+): Promise<
+  | { success: true; message: string; snapshot: Material }
+  | { success: false; message: string }
+> {
+  if (!id) return { success: false, message: "Missing material." };
+
+  const supabase = await createClient();
+  const { data: material } = await supabase
+    .from("materials")
+    .select("*")
+    .eq("id", id)
+    .single();
+
+  if (!material) return { success: false, message: "Material not found." };
+
+  const { error } = await supabase.from("materials").delete().eq("id", id);
+  if (error) return { success: false, message: "Failed to delete material." };
+
+  revalidateMaterialViews();
+  return {
+    success: true,
+    message: "Material deleted (with its movement history).",
+    snapshot: material as Material,
+  };
+}
+
+export async function restoreMaterial(snapshot: Material): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("materials").insert(snapshot);
+  if (error) return { success: false, message: "Failed to restore material." };
+  revalidateMaterialViews();
+  return { success: true, message: "Material restored." };
+}
+
+export async function toggleMaterialActive(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const id = String(formData.get("id") ?? "");
+  const active = formData.get("active") === "true";
+  if (!id) return { success: false, message: "Missing material." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("materials")
+    .update({ active: !active })
+    .eq("id", id);
+
+  if (error) return { success: false, message: "Failed to update status." };
+  revalidateMaterialViews();
+  return {
+    success: true,
+    message: active ? "Material archived." : "Material reactivated.",
+  };
+}
