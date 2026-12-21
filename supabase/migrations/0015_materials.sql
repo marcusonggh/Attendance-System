@@ -5,8 +5,7 @@
 -- Catalog of materials (books, workbooks, stationery...). `quantity` is the
 -- current stock on hand, kept in sync by stock_movements; unit_cost is what
 -- the teacher paid per unit, selling_price is what parents are billed.
--- (low_stock_threshold exists in the DB but is unused: the low-stock
--- warning feature was removed from the UI.)
+-- (low_stock_threshold was later dropped in 0016_drop_low_stock.sql.)
 create table materials (
   id uuid primary key default gen_random_uuid(),
   name text not null,
