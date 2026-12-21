@@ -22,13 +22,30 @@ import { Select } from "@/components/ui/Select";
 export default async function MaterialsPage() {
   const supabase = await createClient();
 
-  const [{ data: materialRows }, { data: studentRows }] = await Promise.all([
+  const [
+    { data: materialRows },
+    { data: studentRows },
+    { data: purchaseRows },
+  ] = await Promise.all([
     supabase.from("materials").select("*").order("name"),
     supabase.from("students").select("id, name, active").order("name"),
+    supabase
+      .from("stock_movements")
+      .select("material_id, supplier, created_at")
+      .eq("type", "purchase")
+      .order("created_at", { ascending: false }),
   ]);
 
   const materials = (materialRows ?? []) as Material[];
   const students = (studentRows ?? []) as Student[];
+
+  // Most recent supplier per material, for display on the inventory card.
+  const latestSupplierByMaterial = new Map<string, string>();
+  for (const row of (purchaseRows ?? []) as { material_id: string; supplier: string | null }[]) {
+    if (row.supplier && !latestSupplierByMaterial.has(row.material_id)) {
+      latestSupplierByMaterial.set(row.material_id, row.supplier);
+    }
+  }
 
   const inventoryValue = materials
     .filter((m) => m.active)
@@ -131,7 +148,7 @@ export default async function MaterialsPage() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Supplier (for opening stock)">
+            <Field label="Supplier">
               <input
                 name="supplier"
                 placeholder="Popular Bookstore"
@@ -168,6 +185,8 @@ export default async function MaterialsPage() {
                     {material.category || "Uncategorized"} · cost{" "}
                     {`RM${Number(material.unit_cost).toFixed(2)}`} · sell{" "}
                     {`RM${Number(material.selling_price).toFixed(2)}`}
+                    {latestSupplierByMaterial.get(material.id) &&
+                      ` · from ${latestSupplierByMaterial.get(material.id)}`}
                   </p>
                 </div>
               </div>
