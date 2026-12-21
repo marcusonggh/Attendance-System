@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import type {
   ActionResult,
   Material,
+  MaterialInvoice,
   StockMovement,
 } from "@/lib/types";
 import { movementYearMonth } from "@/lib/materialInvoice";
@@ -232,11 +233,27 @@ export async function issueMaterial(
   }
 
   const supabase = await createClient();
-  const { data: material } = await supabase
-    .from("materials")
-    .select("id, name, quantity, unit_cost, selling_price")
-    .eq("id", materialId)
-    .single();
+
+  // Read the material and the month's invoice in parallel — two round
+  // trips become one. The invoice check only matters if a finalized
+  // unpaid one exists for this month, so the optimistic case (none yet)
+  // costs nothing extra.
+  const yearMonth = movementYearMonth({ date });
+  const [{ data: material }, invoiceLookup] = await Promise.all([
+    supabase
+      .from("materials")
+      .select("id, name, quantity, unit_cost, selling_price")
+      .eq("id", materialId)
+      .single(),
+    yearMonth
+      ? supabase
+          .from("material_invoices")
+          .select("*")
+          .eq("student_id", studentId)
+          .eq("year_month", yearMonth)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
 
   if (!material) return { success: false, message: "Material not found." };
   if (material.quantity < quantity) {
@@ -246,73 +263,69 @@ export async function issueMaterial(
     };
   }
 
-  const { error: movementError } = await supabase.from("stock_movements").insert({
-    material_id: materialId,
-    type: "issue",
-    quantity,
-    unit_cost: material.unit_cost,
-    unit_price: material.selling_price,
-    student_id: studentId,
-    notes: notes || null,
-    date,
-  });
+  const [{ error: movementError }, { error: stockError }] = await Promise.all([
+    supabase.from("stock_movements").insert({
+      material_id: materialId,
+      type: "issue",
+      quantity,
+      unit_cost: material.unit_cost,
+      unit_price: material.selling_price,
+      student_id: studentId,
+      notes: notes || null,
+      date,
+    }),
+    // Guarded decrement: the where clause re-checks the stock we read,
+    // so two concurrent issues can never oversell past zero even if the
+    // read above is a moment stale.
+    supabase
+      .from("materials")
+      .update({ quantity: material.quantity - quantity })
+      .eq("id", materialId)
+      .gte("quantity", quantity),
+  ]);
   if (movementError) return { success: false, message: "Failed to record issue." };
-
-  const { error: stockError } = await supabase
-    .from("materials")
-    .update({ quantity: material.quantity - quantity })
-    .eq("id", materialId);
   if (stockError) {
-    return { success: false, message: "Movement saved but stock update failed — check inventory." };
+    return { success: false, message: "Failed to update stock — issue not recorded." };
   }
 
   // If that month's material invoice is already finalized and unpaid, keep
   // its amount in sync so the statement parents see stays correct; if it's
   // paid, leave the snapshot untouched and note the discrepancy in history.
-  const yearMonth = movementYearMonth({ date });
-  if (yearMonth) {
-    const { data: existingInvoice } = await supabase
-      .from("material_invoices")
-      .select("*")
+  const existingInvoice = invoiceLookup.data as MaterialInvoice | null;
+  if (existingInvoice && existingInvoice.status === "unpaid") {
+    const monthStart = startOfMonth(parseISO(`${yearMonth}-01`));
+    const monthStartStr = format(monthStart, "yyyy-MM-dd");
+    const monthEndStr = format(endOfMonth(monthStart), "yyyy-MM-dd");
+    const { data: issueRows } = await supabase
+      .from("stock_movements")
+      .select("quantity, unit_price, material_id")
+      .eq("type", "issue")
       .eq("student_id", studentId)
-      .eq("year_month", yearMonth)
-      .maybeSingle();
-
-    if (existingInvoice && existingInvoice.status === "unpaid") {
-      const monthStart = startOfMonth(parseISO(`${yearMonth}-01`));
-      const monthStartStr = format(monthStart, "yyyy-MM-dd");
-      const monthEndStr = format(endOfMonth(monthStart), "yyyy-MM-dd");
-      const { data: issueRows } = await supabase
-        .from("stock_movements")
-        .select("quantity, unit_price, material_id")
-        .eq("type", "issue")
-        .eq("student_id", studentId)
-        .gte("date", monthStartStr)
-        .lte("date", monthEndStr);
-      const lines = (issueRows ?? []) as Pick<
-        StockMovement,
-        "quantity" | "unit_price" | "material_id"
-      >[];
-      // Recompute from live data, falling back to the material's current
-      // selling price for movements lacking a price snapshot.
-      const { data: materialRows } = await supabase
-        .from("materials")
-        .select("id, selling_price");
-      const priceById = new Map(
-        ((materialRows ?? []) as Material[]).map((m) => [m.id, Number(m.selling_price)]),
-      );
-      const amount = lines.reduce(
-        (sum, l) =>
-          sum +
-          (l.unit_price !== null ? Number(l.unit_price) : (priceById.get(l.material_id) ?? 0)) *
-            l.quantity,
-        0,
-      );
-      await supabase
-        .from("material_invoices")
-        .update({ items_count: lines.length, amount_owed: amount })
-        .eq("id", existingInvoice.id);
-    }
+      .gte("date", monthStartStr)
+      .lte("date", monthEndStr);
+    const lines = (issueRows ?? []) as Pick<
+      StockMovement,
+      "quantity" | "unit_price" | "material_id"
+    >[];
+    // Recompute from live data, falling back to the material's current
+    // selling price for movements lacking a price snapshot.
+    const { data: materialRows } = await supabase
+      .from("materials")
+      .select("id, selling_price");
+    const priceById = new Map(
+      ((materialRows ?? []) as Material[]).map((m) => [m.id, Number(m.selling_price)]),
+    );
+    const amount = lines.reduce(
+      (sum, l) =>
+        sum +
+        (l.unit_price !== null ? Number(l.unit_price) : (priceById.get(l.material_id) ?? 0)) *
+          l.quantity,
+      0,
+    );
+    await supabase
+      .from("material_invoices")
+      .update({ items_count: lines.length, amount_owed: amount })
+      .eq("id", existingInvoice.id);
   }
 
   revalidateMaterialViews();

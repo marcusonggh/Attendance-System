@@ -39,7 +39,30 @@ export function AsyncActionButton<TArgs>({
     if (confirmMessage && !window.confirm(confirmMessage)) return;
 
     setPending(true);
-    const result = await action(actionArgs);
+    // 45s watchdog: a server action that never resolves (dropped
+    // connection, stalled function) would otherwise spin this button
+    // forever. Server actions can't be aborted cleanly, so this only
+    // unblocks the UI and warns — the action may still land server-side,
+    // so reload before retrying rather than double-submitting.
+    let timedOut = false;
+    const watchdog = setTimeout(() => {
+      timedOut = true;
+      setPending(false);
+      push({
+        success: false,
+        message:
+          "Taking unusually long — the action may still complete. Reload the page before retrying.",
+      });
+    }, 45000);
+    let result: ActionResult;
+    try {
+      result = await action(actionArgs);
+    } catch {
+      result = { success: false, message: "Something went wrong. Reload and check before retrying." };
+    } finally {
+      clearTimeout(watchdog);
+    }
+    if (timedOut) return; // the watchdog toast already took over
     setPending(false);
     push(result);
     if (result?.success) router.refresh();

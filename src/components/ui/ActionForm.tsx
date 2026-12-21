@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useRef, type ReactNode } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "./ToastProvider";
 import { useOnlineStatus } from "./OnlineStatusProvider";
@@ -33,9 +39,14 @@ export function ActionForm({
   const formRef = useRef<HTMLFormElement>(null);
   const lastHandled = useRef<ActionResult>(undefined);
 
+  // Track submissions in-flight ourselves (useFormStatus only works in a
+  // child of the form): count 1 on submit, 0 when a new state arrives.
+  const [inFlight, setInFlight] = useState(0);
+
   useEffect(() => {
     if (state && state !== lastHandled.current) {
       lastHandled.current = state;
+      setInFlight(0);
       push(state);
       if (state.success) {
         if (resetOnSuccess) formRef.current?.reset();
@@ -46,6 +57,24 @@ export function ActionForm({
       onResult?.(state);
     }
   }, [state, push, resetOnSuccess, onResult, router]);
+
+  // 45s watchdog: a server action whose response is lost (stalled
+  // function, dropped connection) leaves the form pending forever —
+  // the submit button spins with no feedback. This doesn't abort the
+  // action (it may still land server-side); it unblocks the UI and
+  // tells the user to reload and check before retrying.
+  useEffect(() => {
+    if (inFlight === 0) return;
+    const timer = setTimeout(() => {
+      setInFlight(0);
+      push({
+        success: false,
+        message:
+          "Taking unusually long — the action may still have completed. Reload the page and check before retrying.",
+      });
+    }, 45000);
+    return () => clearTimeout(timer);
+  }, [inFlight, push]);
 
   return (
     <form
@@ -63,7 +92,9 @@ export function ActionForm({
         }
         if (confirmMessage && !window.confirm(confirmMessage)) {
           e.preventDefault();
+          return;
         }
+        setInFlight((n) => n + 1);
       }}
     >
       {children}
