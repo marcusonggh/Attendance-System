@@ -1,14 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, ChevronDown, Layers, Pencil } from "lucide-react";
+import { BookOpen, ChevronDown, Layers, Pencil, Settings2, X } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ActionForm } from "@/components/ui/ActionForm";
 import { Card } from "@/components/ui/Card";
 import type { MaterialStockBreakdown, PurchaseBatch } from "@/lib/stock";
-import { adjustStocktake } from "./actions";
+import {
+  adjustStocktake,
+  updateMaterialDetails,
+  updateMovementSupplier,
+} from "./actions";
 
 // One stat cell: small label on top, value under it. Used for the
 // price/supplier row so every card presents the same three facts in the
@@ -107,13 +111,16 @@ export function MaterialCard({
   const [open, setOpen] = useState(false);
   const [editingTotal, setEditingTotal] = useState(false);
   const [editingBatchId, setEditingBatchId] = useState<string | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
   const batches = breakdown?.batches ?? [];
   const latestSupplier = batches.at(-1)?.supplier;
 
   function BatchRow({ b }: { b: PurchaseBatch }) {
     const editing = editingBatchId === b.id;
+    const editingSupplier = editingSupplierId === b.id;
     return editing ? (
-      <div className="py-0.5">
+      <div className="space-y-2 py-0.5">
         <StocktakeEditor
           materialId={materialId}
           sourceMovementId={b.id}
@@ -122,26 +129,63 @@ export function MaterialCard({
         />
       </div>
     ) : (
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <span className="min-w-0 truncate text-zinc-600 dark:text-zinc-300">
-          {format(parseISO(b.date), "d MMM yyyy")} ·{" "}
-          <span className="font-medium tabular-nums">{b.remaining}</span>/
-          {b.quantity} left
-        </span>
-        <span className="flex flex-none items-center gap-1.5">
-          <span className="font-medium tabular-nums">
-            {`RM${b.unitCost.toFixed(2)}`}
+      <div className="py-0.5">
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span className="min-w-0 truncate text-zinc-600 dark:text-zinc-300">
+            {format(parseISO(b.date), "d MMM yyyy")} ·{" "}
+            <span className="font-medium tabular-nums">{b.remaining}</span>/
+            {b.quantity} left
           </span>
+          <span className="flex flex-none items-center gap-1.5">
+            <span className="font-medium tabular-nums">
+              {`RM${b.unitCost.toFixed(2)}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setEditingBatchId(b.id)}
+              title="Correct this batch's counted stock"
+              aria-label={`Edit stock for batch of ${b.quantity} bought ${b.date}`}
+              className="flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors hover:bg-teal-100 hover:text-teal-700 dark:hover:bg-teal-900/40 dark:hover:text-teal-300"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        </div>
+        {editingSupplier ? (
+          <ActionForm
+            action={updateMovementSupplier}
+            onResult={(result) => {
+              if (result?.success) setEditingSupplierId(null);
+            }}
+            className="mt-1 flex items-center gap-2"
+          >
+            <input type="hidden" name="movement_id" value={b.id} />
+            <input
+              name="supplier"
+              defaultValue={b.supplier ?? ""}
+              placeholder="Supplier"
+              aria-label={`Supplier for batch of ${b.quantity} bought ${b.date}`}
+              className="w-40 rounded-md border border-zinc-300 bg-transparent px-2.5 py-1 text-xs shadow-sm dark:border-zinc-700"
+            />
+            <Button type="submit" size="sm">
+              Save
+            </Button>
+          </ActionForm>
+        ) : (
           <button
             type="button"
-            onClick={() => setEditingBatchId(b.id)}
-            title="Correct this batch's counted stock"
-            aria-label={`Edit stock for batch of ${b.quantity} bought ${b.date}`}
-            className="flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors hover:bg-teal-100 hover:text-teal-700 dark:hover:bg-teal-900/40 dark:hover:text-teal-300"
+            onClick={() => setEditingSupplierId(b.id)}
+            title="Fix the supplier recorded for this purchase"
+            className="group mt-0.5 flex items-center gap-1 text-xs text-zinc-400 hover:text-teal-700 dark:hover:text-teal-300"
           >
-            <Pencil className="h-3.5 w-3.5" />
+            {b.supplier ? (
+              <span className="truncate">{b.supplier}</span>
+            ) : (
+              <span className="italic">no supplier</span>
+            )}
+            <Pencil className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
           </button>
-        </span>
+        )}
       </div>
     );
   }
@@ -240,7 +284,92 @@ export function MaterialCard({
         </div>
       )}
 
+      {editingDetails && (
+        <div className="mt-3 rounded-lg border border-teal-200 bg-teal-50/50 p-3 dark:border-teal-800 dark:bg-teal-900/10">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-sm font-medium">Edit details</p>
+            <button
+              type="button"
+              onClick={() => setEditingDetails(false)}
+              aria-label="Close editor"
+              className="flex h-6 w-6 items-center justify-center rounded text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <ActionForm
+            action={updateMaterialDetails}
+            onResult={(result) => {
+              if (result?.success) setEditingDetails(false);
+            }}
+            className="space-y-3"
+          >
+            <input type="hidden" name="id" value={materialId} />
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  Name
+                </span>
+                <input
+                  name="name"
+                  required
+                  defaultValue={name}
+                  className="w-full rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 text-sm shadow-sm focus:border-teal-600 focus:outline-2 focus:outline-offset-1 focus:outline-teal-600/40 dark:border-zinc-700"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  Category
+                </span>
+                <input
+                  name="category"
+                  defaultValue={category}
+                  className="w-full rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 text-sm shadow-sm focus:border-teal-600 focus:outline-2 focus:outline-offset-1 focus:outline-teal-600/40 dark:border-zinc-700"
+                />
+              </label>
+            </div>
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Selling price (RM) — future issues only; past ones keep
+                their recorded price
+              </span>
+              <input
+                name="selling_price"
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                defaultValue={sellingPrice}
+                className="w-28 rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 text-sm shadow-sm focus:border-teal-600 focus:outline-2 focus:outline-offset-1 focus:outline-teal-600/40 dark:border-zinc-700"
+              />
+            </label>
+            <div className="flex justify-end">
+              <Button type="submit" size="sm">
+                Save details
+              </Button>
+            </div>
+          </ActionForm>
+          <p className="mt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
+            Average cost and stock aren&rsquo;t editable here — correct those
+            through a batch stocktake or a top-up so the ledger stays
+            reconciled.
+          </p>
+        </div>
+      )}
+
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+        {!editingDetails && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setEditingDetails(true)}
+            title="Edit name, category, selling price"
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+            Edit
+          </Button>
+        )}
         {children}
       </div>
     </Card>

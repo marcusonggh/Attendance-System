@@ -145,6 +145,89 @@ export async function adjustStocktake(
   };
 }
 
+// Edit a material's display/pricing fields. Cost and quantity are
+// deliberately NOT here: cost is derived from purchase batches (correct
+// it via a stocktake batch edit or a top-up), quantity from the ledger —
+// keeping those read-only is what makes everything reconcile. Name,
+// category and selling price are safe: only future issues use the sell
+// price (past ones keep their snapshot).
+export async function updateMaterialDetails(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const category = String(formData.get("category") ?? "").trim();
+  const sellingPrice = parseMoney(String(formData.get("selling_price") ?? ""));
+
+  if (!id || !name) return { success: false, message: "Name is required." };
+  if (sellingPrice === null) {
+    return { success: false, message: "Enter a valid selling price." };
+  }
+
+  const supabase = await createClient();
+
+  // A rename that collides with another material's name would send future
+  // top-ups to the wrong row (matching is by name) — refuse it.
+  const { data: clash } = await supabase
+    .from("materials")
+    .select("id, name")
+    .ilike("name", name)
+    .neq("id", id)
+    .maybeSingle();
+  if (clash) {
+    return {
+      success: false,
+      message: `Another material is already named "${clash.name}" — names must be unique so top-ups match the right row.`,
+    };
+  }
+
+  const { error } = await supabase
+    .from("materials")
+    .update({ name, category, selling_price: sellingPrice })
+    .eq("id", id);
+
+  if (error) return { success: false, message: "Failed to save changes." };
+
+  revalidateMaterialViews();
+  return { success: true, message: `${name} updated.` };
+}
+
+// Fix a typo in the supplier recorded on a past purchase movement. This
+// is the one historical field that's safe to rewrite: supplier is pure
+// display — no invoice or cost math reads it.
+export async function updateMovementSupplier(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const movementId = String(formData.get("movement_id") ?? "");
+  const supplier = String(formData.get("supplier") ?? "").trim();
+
+  if (!movementId) return { success: false, message: "Missing movement." };
+
+  const supabase = await createClient();
+  const { data: movement } = await supabase
+    .from("stock_movements")
+    .select("id, type, material_id")
+    .eq("id", movementId)
+    .single();
+
+  if (!movement) return { success: false, message: "Movement not found." };
+  if (movement.type !== "purchase") {
+    return { success: false, message: "Only purchases have a supplier." };
+  }
+
+  const { error } = await supabase
+    .from("stock_movements")
+    .update({ supplier: supplier || null })
+    .eq("id", movementId);
+
+  if (error) return { success: false, message: "Failed to save supplier." };
+
+  revalidateMaterialViews();
+  return { success: true, message: "Supplier updated." };
+}
+
 export async function addMaterial(
   _prev: ActionResult,
   formData: FormData,
