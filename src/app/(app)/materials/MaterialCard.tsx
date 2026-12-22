@@ -210,7 +210,7 @@ export function MaterialCard({
         />
       </div>
 
-      {batches.length > 1 && (
+      {batches.length > 0 && (
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -219,7 +219,7 @@ export function MaterialCard({
         >
           <span className="flex items-center gap-1.5">
             <Layers className="h-4 w-4" />
-            {batches.length} purchase batches
+            {batches.length} purchase batch{batches.length === 1 ? "" : "es"}
           </span>
           <ChevronDown
             className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
@@ -227,7 +227,7 @@ export function MaterialCard({
         </button>
       )}
 
-      {open && batches.length > 1 && (
+      {open && batches.length > 0 && (
         <div className="mt-2 space-y-1 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/50">
           {batches.map((b) => (
             <BatchRow key={b.id} b={b} />
