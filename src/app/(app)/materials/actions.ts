@@ -10,6 +10,7 @@ import type {
   StockMovement,
 } from "@/lib/types";
 import { movementYearMonth } from "@/lib/materialInvoice";
+import { stockBreakdown } from "@/lib/stock";
 
 function revalidateMaterialViews() {
   revalidatePath("/materials");
@@ -27,6 +28,121 @@ function parseMoney(raw: string): number | null {
 function parseQuantity(raw: string): number | null {
   const n = Number(raw);
   return Number.isNaN(n) || !Number.isInteger(n) || n <= 0 ? null : n;
+}
+
+// Stocktake correction, two modes (see migration 0017):
+//   * batch mode (source_movement_id given): the counted remaining for
+//     one purchase batch — the batch list is the source of truth, and
+//     the material's total stock is the sum of batch remainings.
+//   * total mode (no source, material has no batches): the counted
+//     stock directly; a positive delta becomes its own batch.
+// Both record an 'adjustment' movement so the ledger stays reconciled.
+export async function adjustStocktake(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const materialId = String(formData.get("material_id") ?? "");
+  const sourceMovementId = String(formData.get("source_movement_id") ?? "");
+  const counted = parseQuantity(String(formData.get("counted_quantity") ?? ""));
+  const notes = String(formData.get("notes") ?? "").trim();
+
+  if (!materialId) return { success: false, message: "Missing material." };
+  if (counted === null) {
+    return { success: false, message: "Counted stock must be a whole number." };
+  }
+
+  const supabase = await createClient();
+  const { data: materialRow } = await supabase
+    .from("materials")
+    .select("*")
+    .eq("id", materialId)
+    .single();
+
+  if (!materialRow) return { success: false, message: "Material not found." };
+  const material = materialRow as Material;
+
+  let delta: number;
+  let label: string;
+
+  if (sourceMovementId) {
+    // Batch mode: verify the batch belongs to this material, then
+    // compute the delta from its *current* remaining, which the page
+    // recomputed from the ledger (not stored anywhere).
+    const { data: source } = await supabase
+      .from("stock_movements")
+      .select("id, material_id, type, quantity")
+      .eq("id", sourceMovementId)
+      .maybeSingle();
+    if (!source || source.material_id !== materialId || source.type !== "purchase") {
+      return { success: false, message: "Batch not found." };
+    }
+    // Current remaining = original quantity - FIFO consumption - prior
+    // adjustments against this batch. Recompute the same way the page
+    // does (load the ledger for this material).
+    const { data: movementRows } = await supabase
+      .from("stock_movements")
+      .select("*")
+      .eq("material_id", materialId)
+      .order("date", { ascending: true });
+    const movements = (movementRows ?? []) as StockMovement[];
+    const purchases = movements.filter((m) => m.type === "purchase");
+    const issues = movements.filter((m) => m.type === "issue");
+    const priorAdjustments = movements.filter((m) => m.type === "adjustment");
+    const breakdown = stockBreakdown(material, purchases, issues, priorAdjustments);
+    const batch = breakdown.batches.find((b) => b.id === sourceMovementId);
+    const currentRemaining = batch?.remaining ?? 0;
+    delta = counted - currentRemaining;
+    if (delta === 0) {
+      return { success: true, message: "Counted batch matches — nothing to change." };
+    }
+    label = `batch ${currentRemaining} → ${counted}`;
+  } else {
+    delta = counted - material.quantity;
+    if (delta === 0) {
+      return { success: true, message: "Counted stock matches — nothing to change." };
+    }
+    label = `stock ${material.quantity} → ${counted}`;
+  }
+
+  // Guarded update: only when the stored total is still what we read,
+  // so a concurrent issue/top-up can't be silently overwritten. In batch
+  // mode the new total is the old total plus the batch's delta.
+  const newTotal = sourceMovementId ? material.quantity + delta : counted;
+  const { data: updated, error: updateError } = await supabase
+    .from("materials")
+    .update({ quantity: newTotal })
+    .eq("id", materialId)
+    .eq("quantity", material.quantity)
+    .select("id")
+    .single();
+  if (updateError || !updated) {
+    return { success: false, message: "Stock changed meanwhile — reload and retry." };
+  }
+
+  const { error: movementError } = await supabase.from("stock_movements").insert({
+    material_id: materialId,
+    type: "adjustment",
+    quantity: delta,
+    unit_cost: material.unit_cost,
+    source_movement_id: sourceMovementId || null,
+    notes: notes || `Stocktake: ${label}`,
+  });
+  if (movementError) {
+    // Roll the quantity back so the card doesn't drift from the ledger.
+    await supabase
+      .from("materials")
+      .update({ quantity: material.quantity })
+      .eq("id", materialId);
+    return { success: false, message: "Failed to record adjustment." };
+  }
+
+  revalidateMaterialViews();
+  return {
+    success: true,
+    message: `${material.name}: ${label} (${
+      delta > 0 ? "+" : ""
+    }${delta}).`,
+  };
 }
 
 export async function addMaterial(

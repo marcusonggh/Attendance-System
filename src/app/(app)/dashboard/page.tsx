@@ -153,9 +153,12 @@ export default async function DashboardPage({
     .reduce(
       (sum, m) =>
         sum +
-        stockBreakdown(m, purchases, movements.filter((x) => x.type === "issue"))
-          .averageUnitCost *
-          m.quantity,
+        stockBreakdown(
+          m,
+          purchases,
+          movements.filter((x) => x.type === "issue"),
+          movements.filter((x) => x.type === "adjustment"),
+        ).averageUnitCost * m.quantity,
       0,
     );
   const monthIssues = movements.filter(

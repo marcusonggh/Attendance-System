@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, ChevronDown, Layers } from "lucide-react";
+import { BookOpen, ChevronDown, Layers, Pencil } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { ActionForm } from "@/components/ui/ActionForm";
 import { Card } from "@/components/ui/Card";
-import type { MaterialStockBreakdown } from "@/lib/stock";
+import type { MaterialStockBreakdown, PurchaseBatch } from "@/lib/stock";
+import { adjustStocktake } from "./actions";
 
 // One stat cell: small label on top, value under it. Used for the
 // price/supplier row so every card presents the same three facts in the
@@ -23,7 +26,63 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+// Inline stocktake editor for one batch row (source_movement_id set) or
+// for a material's main count (no source — only used when the material
+// has no batches). Saving records an adjustment movement.
+function StocktakeEditor({
+  materialId,
+  sourceMovementId,
+  current,
+  size = "sm",
+  onDone,
+}: {
+  materialId: string;
+  sourceMovementId?: string;
+  current: number;
+  size?: "sm" | "lg";
+  onDone: () => void;
+}) {
+  return (
+    <ActionForm
+      action={adjustStocktake}
+      resetOnSuccess
+      className="flex flex-wrap items-center justify-end gap-2"
+      onResult={(result) => {
+        if (result?.success) onDone();
+      }}
+    >
+      <input type="hidden" name="material_id" value={materialId} />
+      {sourceMovementId && (
+        <input type="hidden" name="source_movement_id" value={sourceMovementId} />
+      )}
+      <input
+        name="counted_quantity"
+        type="number"
+        min="0"
+        step="1"
+        required
+        defaultValue={current}
+        aria-label="Counted quantity"
+        autoFocus
+        className={`rounded-md border border-teal-600 bg-transparent px-2 text-right font-semibold tabular-nums shadow-sm focus:outline-2 focus:outline-offset-1 focus:outline-teal-600/40 ${
+          size === "lg" ? "w-20 py-1 text-xl" : "w-16 py-1 text-sm"
+        }`}
+      />
+      <input
+        name="notes"
+        placeholder="Why? (optional)"
+        aria-label="Adjustment note"
+        className="w-32 rounded-md border border-zinc-300 bg-transparent px-2.5 py-1 text-xs shadow-sm dark:border-zinc-700"
+      />
+      <Button type="submit" size="sm">
+        Save
+      </Button>
+    </ActionForm>
+  );
+}
+
 export function MaterialCard({
+  materialId,
   name,
   category,
   quantity,
@@ -33,6 +92,7 @@ export function MaterialCard({
   active,
   children,
 }: {
+  materialId: string;
   name: string;
   category: string;
   quantity: number;
@@ -45,8 +105,46 @@ export function MaterialCard({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [editingTotal, setEditingTotal] = useState(false);
+  const [editingBatchId, setEditingBatchId] = useState<string | null>(null);
   const batches = breakdown?.batches ?? [];
   const latestSupplier = batches.at(-1)?.supplier;
+
+  function BatchRow({ b }: { b: PurchaseBatch }) {
+    const editing = editingBatchId === b.id;
+    return editing ? (
+      <div className="py-0.5">
+        <StocktakeEditor
+          materialId={materialId}
+          sourceMovementId={b.id}
+          current={b.remaining}
+          onDone={() => setEditingBatchId(null)}
+        />
+      </div>
+    ) : (
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="min-w-0 truncate text-zinc-600 dark:text-zinc-300">
+          {format(parseISO(b.date), "d MMM yyyy")} ·{" "}
+          <span className="font-medium tabular-nums">{b.remaining}</span>/
+          {b.quantity} left
+        </span>
+        <span className="flex flex-none items-center gap-1.5">
+          <span className="font-medium tabular-nums">
+            {`RM${b.unitCost.toFixed(2)}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setEditingBatchId(b.id)}
+            title="Correct this batch's counted stock"
+            aria-label={`Edit stock for batch of ${b.quantity} bought ${b.date}`}
+            className="flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-colors hover:bg-teal-100 hover:text-teal-700 dark:hover:bg-teal-900/40 dark:hover:text-teal-300"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        </span>
+      </div>
+    );
+  }
 
   return (
     <Card>
@@ -64,14 +162,44 @@ export function MaterialCard({
         </div>
         <div className="flex flex-none items-center gap-2">
           {!active && <Badge tone="neutral">Archived</Badge>}
-          <span className="flex items-baseline gap-1">
-            <span className="text-xl font-semibold tabular-nums">{quantity}</span>
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">
-              in stock
+          {batches.length > 0 ? (
+            // The total is the sum of batch remainings — not directly
+            // editable; correct it via the batches below.
+            <span className="flex items-baseline gap-1">
+              <span className="text-xl font-semibold tabular-nums">{quantity}</span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                in stock
+              </span>
             </span>
-          </span>
+          ) : editingTotal ? (
+            <StocktakeEditor
+              materialId={materialId}
+              current={quantity}
+              size="lg"
+              onDone={() => setEditingTotal(false)}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditingTotal(true)}
+              title="Adjust stock (records a stocktake movement)"
+              className="group flex items-baseline gap-1 rounded-md px-1 py-0.5 -mx-1 transition-colors hover:bg-teal-50 dark:hover:bg-teal-900/20"
+            >
+              <span className="text-xl font-semibold tabular-nums">{quantity}</span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                in stock
+              </span>
+              <Pencil className="h-3.5 w-3.5 text-zinc-400 opacity-0 transition-opacity group-hover:opacity-100 dark:text-zinc-500" />
+            </button>
+          )}
         </div>
       </div>
+
+      {editingTotal && (
+        <p className="mt-1 text-right text-[11px] text-zinc-400 dark:text-zinc-500">
+          Saving records a stocktake adjustment in Movement history.
+        </p>
+      )}
 
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Stat label="Avg cost" value={`RM${averageUnitCost.toFixed(2)}`} />
@@ -102,22 +230,12 @@ export function MaterialCard({
       {open && batches.length > 1 && (
         <div className="mt-2 space-y-1 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/50">
           {batches.map((b) => (
-            <div
-              key={b.id}
-              className="flex items-baseline justify-between gap-3 text-sm"
-            >
-              <span className="min-w-0 truncate text-zinc-600 dark:text-zinc-300">
-                {format(parseISO(b.date), "d MMM yyyy")} ·{" "}
-                {b.remaining}/{b.quantity} left
-              </span>
-              <span className="whitespace-nowrap font-medium tabular-nums">
-                {`RM${b.unitCost.toFixed(2)}`}
-              </span>
-            </div>
+            <BatchRow key={b.id} b={b} />
           ))}
           <p className="pt-1 text-xs text-zinc-400 dark:text-zinc-500">
             Average cost is the weighted average of the batches above; the
-            oldest batches are consumed first when stock is issued.
+            oldest batches are consumed first when stock is issued. Correct a
+            batch&rsquo;s count with the pencil.
           </p>
         </div>
       )}

@@ -120,7 +120,7 @@ export interface Material {
   created_at: string;
 }
 
-export type StockMovementType = "purchase" | "issue";
+export type StockMovementType = "purchase" | "issue" | "adjustment";
 
 export interface StockMovement {
   id: string;
@@ -136,6 +136,10 @@ export interface StockMovement {
   supplier: string | null;
   student_id: string | null;
   notes: string | null;
+  // For 'adjustment' movements: the purchase movement (batch) this
+  // adjustment corrects, when the stocktake was per-batch. Null when the
+  // material has no batches and the main count was edited directly.
+  source_movement_id: string | null;
   date: string;
   created_at: string;
 }

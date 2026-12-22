@@ -40,11 +40,12 @@ export default async function MaterialsPage() {
   const movements = (movementRows ?? []) as StockMovement[];
   const purchases = movements.filter((m) => m.type === "purchase");
   const issues = movements.filter((m) => m.type === "issue");
+  const adjustments = movements.filter((m) => m.type === "adjustment");
 
   // Per-material FIFO breakdown: which purchase batches make up the
   // current stock and their weighted-average cost.
   const breakdownByMaterial = new Map(
-    materials.map((m) => [m.id, stockBreakdown(m, purchases, issues)]),
+    materials.map((m) => [m.id, stockBreakdown(m, purchases, issues, adjustments)]),
   );
 
   // Inventory value at the (FIFO) average cost of what's on hand.
@@ -114,6 +115,7 @@ export default async function MaterialsPage() {
         {materials.map((material) => (
           <MaterialCard
             key={material.id}
+            materialId={material.id}
             name={material.name}
             category={material.category}
             quantity={material.quantity}

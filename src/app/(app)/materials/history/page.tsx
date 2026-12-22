@@ -117,9 +117,13 @@ export default async function MaterialHistoryPage({
             ? (studentById.get(movement.student_id) ?? "Unknown student")
             : null;
           const isPurchase = movement.type === "purchase";
+          const isAdjustment = movement.type === "adjustment";
+          const delta = movement.quantity;
           const amount = isPurchase
             ? Number(movement.unit_cost) * movement.quantity
-            : Number(movement.unit_price ?? 0) * movement.quantity;
+            : isAdjustment
+              ? Number(movement.unit_cost) * delta
+              : Number(movement.unit_price ?? 0) * movement.quantity;
           return (
             <Card
               key={movement.id}
@@ -132,27 +136,31 @@ export default async function MaterialHistoryPage({
                       ? "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
                       : "bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300"
                   }`}
-                  title={isPurchase ? "Purchase" : "Issue"}
+                  title={isPurchase ? "Purchase" : isAdjustment ? "Adjustment" : "Issue"}
                 >
                   {isPurchase ? "−" : "+"}
                 </span>
                 <div className="min-w-0">
                   <p className="font-medium">
-                    {movement.quantity} × {materialName}
+                    {isAdjustment
+                      ? `${delta > 0 ? "+" : ""}${delta} × ${materialName}`
+                      : `${movement.quantity} × ${materialName}`}
                   </p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     {format(parseISO(movement.date), "d MMM yyyy")}
                     {isPurchase && movement.supplier
                       ? ` · ${movement.supplier}`
                       : ""}
-                    {!isPurchase && studentName ? ` · to ${studentName}` : ""}
+                    {!isPurchase && !isAdjustment && studentName
+                      ? ` · to ${studentName}`
+                      : ""}
                     {movement.notes ? ` · ${movement.notes}` : ""}
                   </p>
                 </div>
               </div>
               <div className="flex flex-none items-center gap-2.5">
                 <Badge tone={isPurchase ? "accent" : "neutral"}>
-                  {isPurchase ? "Purchase" : "Issue"}
+                  {isPurchase ? "Purchase" : isAdjustment ? "Adjustment" : "Issue"}
                 </Badge>
                 <p
                   className={`w-20 text-right text-sm font-semibold tabular-nums ${
