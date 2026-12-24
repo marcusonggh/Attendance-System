@@ -30,9 +30,9 @@ export default async function MaterialsPage() {
   ] = await Promise.all([
     supabase.from("materials").select("*").order("name"),
     supabase.from("students").select("id, name, active").order("name"),
-    supabase
-      .from("stock_movements")
-      .select("id, material_id, type, quantity, unit_cost, supplier, date, created_at"),
+    supabase.from("stock_movements").select(
+      "id, material_id, type, quantity, unit_cost, unit_price, supplier, student_id, source_movement_id, postage_fee, notes, date, created_at",
+    ),
   ]);
 
   const materials = (materialRows ?? []) as Material[];
