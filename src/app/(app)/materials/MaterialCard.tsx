@@ -110,6 +110,7 @@ export function MaterialCard({
   quantity,
   sellingPrice,
   averageUnitCost,
+  totalPostage,
   breakdown,
   active,
   children,
@@ -120,6 +121,9 @@ export function MaterialCard({
   quantity: number;
   sellingPrice: number;
   averageUnitCost: number;
+  // Postage paid across this material's purchases (the teacher's cost,
+  // tracked but never part of unit cost or billed amounts).
+  totalPostage: number;
   breakdown: MaterialStockBreakdown | null;
   active: boolean;
   // Card actions (delete/archive) rendered by the server page — the
@@ -264,9 +268,10 @@ export function MaterialCard({
         </p>
       )}
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-4 gap-2">
         <Stat label="Avg cost" value={`RM${averageUnitCost.toFixed(2)}`} />
         <Stat label="Sell" value={`RM${sellingPrice.toFixed(2)}`} />
+        <Stat label="Postage" value={`RM${totalPostage.toFixed(2)}`} />
         <Stat
           label="Supplier"
           value={latestSupplier || "—"}

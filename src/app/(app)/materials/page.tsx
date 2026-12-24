@@ -48,6 +48,15 @@ export default async function MaterialsPage() {
     materials.map((m) => [m.id, stockBreakdown(m, purchases, issues, adjustments)]),
   );
 
+  // Total postage paid per material across its purchases, for the card.
+  const postageByMaterial = new Map<string, number>();
+  for (const p of purchases) {
+    postageByMaterial.set(
+      p.material_id,
+      (postageByMaterial.get(p.material_id) ?? 0) + Number(p.postage_fee ?? 0),
+    );
+  }
+
   // Inventory value at the (FIFO) average cost of what's on hand.
   const inventoryValue = materials
     .filter((m) => m.active)
@@ -124,6 +133,7 @@ export default async function MaterialsPage() {
               breakdownByMaterial.get(material.id)?.averageUnitCost ??
               Number(material.unit_cost)
             }
+            totalPostage={postageByMaterial.get(material.id) ?? 0}
             breakdown={breakdownByMaterial.get(material.id) ?? null}
             active={material.active}
           >
