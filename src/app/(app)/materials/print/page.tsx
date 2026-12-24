@@ -95,6 +95,33 @@ export default async function PrintMaterialInvoicePage({
           </p>
         </div>
 
+        <div className="space-y-1 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+          <p className="font-medium">Payment details</p>
+          <div className="text-sm">
+            <p>Public Bank</p>
+            <p>
+              <span className="text-zinc-500 dark:text-zinc-400">
+                Account Number:
+              </span>{" "}
+              50700 68733
+            </p>
+            <p>
+              <span className="text-zinc-500 dark:text-zinc-400">Name:</span>{" "}
+              Lim Xiao Thong
+            </p>
+            <p className="pt-1 font-medium">
+              <span className="text-zinc-500 dark:text-zinc-400">
+                Transfer reference:
+              </span>{" "}
+              {student.name} {monthLabel}
+            </p>
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            When transferring, please include the reference above so your
+            payment can be identified.
+          </p>
+        </div>
+
         <div className="border-t border-zinc-100 pt-4 dark:border-zinc-800">
           <p className="flex items-center gap-2">
             <span className="font-medium">Payment status:</span>

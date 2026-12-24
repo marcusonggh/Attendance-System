@@ -140,11 +140,16 @@ export default async function DashboardPage({
   // Shown for the selected month and for the whole selected year, plus
   // stock on hand valued at cost.
   const purchases = movements.filter((m) => m.type === "purchase");
+  // Invested includes the postage paid on each purchase — money the
+  // teacher spent, tracked separately from the item's unit cost.
   const monthInvested = purchases
     .filter((m) => m.date.slice(0, 7) === month)
-    .reduce((sum, m) => sum + Number(m.unit_cost) * m.quantity, 0);
+    .reduce(
+      (sum, m) => sum + Number(m.unit_cost) * m.quantity + Number(m.postage_fee ?? 0),
+      0,
+    );
   const yearInvested = purchases.reduce(
-    (sum, m) => sum + Number(m.unit_cost) * m.quantity,
+    (sum, m) => sum + Number(m.unit_cost) * m.quantity + Number(m.postage_fee ?? 0),
     0,
   );
   // Stock value at FIFO average cost — same math as the materials page.

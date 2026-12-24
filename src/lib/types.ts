@@ -140,6 +140,9 @@ export interface StockMovement {
   // adjustment corrects, when the stocktake was per-batch. Null when the
   // material has no batches and the main count was edited directly.
   source_movement_id: string | null;
+  // Shipping the teacher paid on this purchase (inbound). Part of the
+  // teacher's invested cost, never of the unit cost or parent amounts.
+  postage_fee: number;
   date: string;
   created_at: string;
 }

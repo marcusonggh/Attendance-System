@@ -139,7 +139,17 @@ export default async function ShareInvoicePage({
               <span className="text-zinc-500 dark:text-zinc-400">Name:</span>{" "}
               Lim Xiao Thong
             </p>
+            <p className="pt-1 font-medium">
+              <span className="text-zinc-500 dark:text-zinc-400">
+                Transfer reference:
+              </span>{" "}
+              {view.student.name} {view.monthLabel}
+            </p>
           </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            When transferring, please include the reference above so your
+            payment can be identified.
+          </p>
           <Image
             src="/duitnow-qr.jpg"
             alt="DuitNow QR code for Public Bank account 50700 68733 (Lim Xiao Thong)"
@@ -241,7 +251,17 @@ function MaterialInvoiceBody({
               <span className="text-zinc-500 dark:text-zinc-400">Name:</span>{" "}
               Lim Xiao Thong
             </p>
+            <p className="pt-1 font-medium">
+              <span className="text-zinc-500 dark:text-zinc-400">
+                Transfer reference:
+              </span>{" "}
+              {view.student.name} {view.monthLabel}
+            </p>
           </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            When transferring, please include the reference above so your
+            payment can be identified.
+          </p>
           <Image
             src="/duitnow-qr.jpg"
             alt="DuitNow QR code for Public Bank account 50700 68733 (Lim Xiao Thong)"

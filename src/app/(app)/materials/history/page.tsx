@@ -39,8 +39,14 @@ export default async function MaterialHistoryPage({
 
   const purchases = visible.filter((m) => m.type === "purchase");
   const issues = visible.filter((m) => m.type === "issue");
+  // Invested = item cost + postage (both are money the teacher spent;
+  // postage is never part of the item's unit cost or billed to parents).
   const monthInvested = purchases.reduce(
-    (sum, m) => sum + Number(m.unit_cost) * m.quantity,
+    (sum, m) => sum + Number(m.unit_cost) * m.quantity + Number(m.postage_fee ?? 0),
+    0,
+  );
+  const monthPostage = purchases.reduce(
+    (sum, m) => sum + Number(m.postage_fee ?? 0),
     0,
   );
   const monthBilled = issues.reduce(
@@ -89,7 +95,7 @@ export default async function MaterialHistoryPage({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+      <div className="grid grid-cols-3 gap-3 sm:max-w-lg">
         <Card>
           <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             {monthFilter
@@ -98,6 +104,14 @@ export default async function MaterialHistoryPage({
           </p>
           <p className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">
             {`RM${monthInvested.toFixed(2)}`}
+          </p>
+        </Card>
+        <Card>
+          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Postage included
+          </p>
+          <p className="mt-1 text-lg font-semibold tabular-nums text-amber-600 sm:text-xl dark:text-amber-400">
+            {`RM${monthPostage.toFixed(2)}`}
           </p>
         </Card>
         <Card>
@@ -119,8 +133,9 @@ export default async function MaterialHistoryPage({
           const isPurchase = movement.type === "purchase";
           const isAdjustment = movement.type === "adjustment";
           const delta = movement.quantity;
+          const postage = isPurchase ? Number(movement.postage_fee ?? 0) : 0;
           const amount = isPurchase
-            ? Number(movement.unit_cost) * movement.quantity
+            ? Number(movement.unit_cost) * movement.quantity + postage
             : isAdjustment
               ? Number(movement.unit_cost) * delta
               : Number(movement.unit_price ?? 0) * movement.quantity;
@@ -150,6 +165,9 @@ export default async function MaterialHistoryPage({
                     {format(parseISO(movement.date), "d MMM yyyy")}
                     {isPurchase && movement.supplier
                       ? ` · ${movement.supplier}`
+                      : ""}
+                    {isPurchase && postage > 0
+                      ? ` · postage RM${postage.toFixed(2)}`
                       : ""}
                     {!isPurchase && !isAdjustment && studentName
                       ? ` · to ${studentName}`

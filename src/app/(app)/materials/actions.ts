@@ -238,10 +238,14 @@ export async function addMaterial(
   const sellingPrice = parseMoney(String(formData.get("selling_price") ?? ""));
   const quantity = String(formData.get("quantity") ?? "").trim();
   const supplier = String(formData.get("supplier") ?? "").trim();
+  const postageFee = parseMoney(String(formData.get("postage_fee") ?? ""));
 
   if (!name) return { success: false, message: "Name is required." };
   if (unitCost === null || sellingPrice === null) {
     return { success: false, message: "Enter valid prices." };
+  }
+  if (postageFee === null) {
+    return { success: false, message: "Enter a valid postage fee." };
   }
 
   const addedQuantity = quantity ? parseQuantity(quantity) : 0;
@@ -255,6 +259,8 @@ export async function addMaterial(
   // insensitive) already exists, top it up — quantity adds on, prices and
   // category update to the submitted values, and the top-up is logged as
   // a purchase movement. Otherwise a brand-new material is created.
+  // Postage is stored on the purchase movement only — it is part of the
+  // invested cost, never of the unit cost.
   const { data: existing } = await supabase
     .from("materials")
     .select("id, name, quantity")
@@ -283,6 +289,7 @@ export async function addMaterial(
         quantity: addedQuantity,
         unit_cost: unitCost,
         supplier: supplier || null,
+        postage_fee: postageFee,
       });
     }
 
@@ -311,8 +318,8 @@ export async function addMaterial(
 
   // Opening stock is recorded as an initial purchase movement so the
   // ledger reconciles with the catalog from day one (no cost floating
-  // outside the movement history). The supplier, if given, is captured
-  // on that movement like any other purchase.
+  // outside the movement history). The supplier and postage, if given,
+  // are captured on that movement like any other purchase.
   if (addedQuantity > 0) {
     await supabase.from("stock_movements").insert({
       material_id: material.id,
@@ -320,6 +327,7 @@ export async function addMaterial(
       quantity: addedQuantity,
       unit_cost: unitCost,
       supplier: supplier || null,
+      postage_fee: postageFee,
       notes: "Opening stock",
     });
   }

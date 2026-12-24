@@ -46,6 +46,9 @@ Bank Details:
 Public Bank
 Account Number: 50700 68733
 Name: Lim Xiao Thong
+Transfer Reference: ${studentName} ${monthLabel}
+
+When transferring, please include the reference above so your payment can be identified.
 
 The detailed invoice, including the bank QR code, can be viewed here: ${shareUrl}
 

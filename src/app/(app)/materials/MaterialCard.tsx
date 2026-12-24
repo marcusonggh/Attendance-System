@@ -30,9 +30,26 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+// Shared cancel control for every inline editor: closes the editor
+// without submitting — nothing is written to the database.
+function CancelIconButton({ onCancel }: { onCancel: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onCancel}
+      title="Cancel"
+      aria-label="Cancel editing"
+      className="flex h-7 w-7 flex-none items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+    >
+      <X className="h-4 w-4" />
+    </button>
+  );
+}
+
 // Inline stocktake editor for one batch row (source_movement_id set) or
 // for a material's main count (no source — only used when the material
-// has no batches). Saving records an adjustment movement.
+// has no batches). Saving records an adjustment movement; cancel just
+// closes the editor, nothing is written.
 function StocktakeEditor({
   materialId,
   sourceMovementId,
@@ -55,6 +72,7 @@ function StocktakeEditor({
         if (result?.success) onDone();
       }}
     >
+      <CancelIconButton onCancel={onDone} />
       <input type="hidden" name="material_id" value={materialId} />
       {sourceMovementId && (
         <input type="hidden" name="source_movement_id" value={sourceMovementId} />
@@ -170,6 +188,7 @@ export function MaterialCard({
             <Button type="submit" size="sm">
               Save
             </Button>
+            <CancelIconButton onCancel={() => setEditingSupplierId(null)} />
           </ActionForm>
         ) : (
           <button
@@ -288,14 +307,7 @@ export function MaterialCard({
         <div className="mt-3 rounded-lg border border-teal-200 bg-teal-50/50 p-3 dark:border-teal-800 dark:bg-teal-900/10">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-sm font-medium">Edit details</p>
-            <button
-              type="button"
-              onClick={() => setEditingDetails(false)}
-              aria-label="Close editor"
-              className="flex h-6 w-6 items-center justify-center rounded text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <CancelIconButton onCancel={() => setEditingDetails(false)} />
           </div>
           <ActionForm
             action={updateMaterialDetails}

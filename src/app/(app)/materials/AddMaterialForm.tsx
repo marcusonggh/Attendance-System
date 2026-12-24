@@ -107,6 +107,17 @@ export function AddMaterialForm({
               className={inputClass}
             />
           </Field>
+          <Field label="Postage fee (RM)">
+            <input
+              name="postage_fee"
+              type="number"
+              step="0.01"
+              min="0"
+              defaultValue={0}
+              title="Shipping you paid for this purchase — tracked as your cost, never billed to parents"
+              className={inputClass}
+            />
+          </Field>
         </div>
         <div className="flex justify-end">
           <Button type="submit">Add material</Button>
