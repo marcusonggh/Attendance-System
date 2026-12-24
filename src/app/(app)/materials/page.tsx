@@ -11,7 +11,7 @@ import {
 } from "./actions";
 import { AddMaterialForm } from "./AddMaterialForm";
 import { MaterialCard } from "./MaterialCard";
-import { StudentHoldingCard } from "./StudentHoldingCard";
+import { StudentHoldingsList } from "./StudentHoldingsList";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -81,7 +81,6 @@ export default async function MaterialsPage() {
   for (const items of holdingsByStudent.values()) {
     items.sort((a, b) => a.materialName.localeCompare(b.materialName));
   }
-  const roster = [...students].sort((a, b) => a.name.localeCompare(b.name));
 
   const issueableMaterials = materials
     .filter((m) => m.active && m.quantity > 0)
@@ -193,21 +192,16 @@ export default async function MaterialsPage() {
       </div>
 
       <div className="space-y-2">
-        <h2 className="font-medium">Students &amp; holdings</h2>
+        <h2 className="font-medium">Distribution</h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           What each student holds, with issue built into their row.
         </p>
-        {roster.map((student) => (
-          <StudentHoldingCard
-            key={student.id}
-            studentId={student.id}
-            studentName={student.name}
-            inactive={!student.active}
-            items={holdingsByStudent.get(student.id) ?? []}
-            issueableMaterials={issueableMaterials}
-            today={today}
-          />
-        ))}
+        <StudentHoldingsList
+          students={students.map((s) => ({ id: s.id, name: s.name, active: s.active }))}
+          holdingsByStudent={Object.fromEntries(holdingsByStudent)}
+          issueableMaterials={issueableMaterials}
+          today={today}
+        />
         {students.length === 0 && (
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
             No students yet.
