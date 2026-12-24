@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { History, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -56,6 +56,46 @@ export default async function MaterialsPage() {
       (postageByMaterial.get(p.material_id) ?? 0) + Number(p.postage_fee ?? 0),
     );
   }
+
+  // Student holdings: every issue ever recorded, aggregated per student
+  // and material with the last issue date. Materials renamed since keep
+  // grouping under their current name.
+  const materialNameById = new Map(materials.map((m) => [m.id, m.name]));
+  const holdingsMap = new Map<
+    string,
+    { student: Student; itemsMap: Map<string, { materialName: string; quantity: number; lastIssued: string }> }
+  >();
+  for (const issue of issues) {
+    if (!issue.student_id) continue;
+    const student = students.find((s) => s.id === issue.student_id);
+    if (!student) continue;
+    const entry =
+      holdingsMap.get(student.id) ??
+      { student, itemsMap: new Map() };
+    const materialName =
+      materialNameById.get(issue.material_id) ?? "Deleted material";
+    const item = entry.itemsMap.get(materialName) ?? {
+      materialName,
+      quantity: 0,
+      lastIssued: issue.date,
+    };
+    item.quantity += issue.quantity;
+    if (issue.date > item.lastIssued) item.lastIssued = issue.date;
+    entry.itemsMap.set(materialName, item);
+    holdingsMap.set(student.id, entry);
+  }
+  const holdings = Array.from(holdingsMap.values())
+    .map(({ student, itemsMap }) => {
+      const items = Array.from(itemsMap.values()).sort((a, b) =>
+        a.materialName.localeCompare(b.materialName),
+      );
+      return {
+        student,
+        items,
+        totalQty: items.reduce((sum, i) => sum + i.quantity, 0),
+      };
+    })
+    .sort((a, b) => a.student.name.localeCompare(b.student.name));
 
   // Inventory value at the (FIFO) average cost of what's on hand.
   const inventoryValue = materials
@@ -226,6 +266,47 @@ export default async function MaterialsPage() {
             </div>
           </ActionForm>
         </Card>
+      )}
+
+      {holdings.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="font-medium">Student holdings</h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Everything ever issued and still on record, by student.
+          </p>
+          {holdings.map(({ student, items, totalQty }) => (
+            <Card key={student.id}>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="font-medium">
+                  {student.name}
+                  {!student.active && (
+                    <span className="ml-2 text-xs font-normal text-zinc-500 dark:text-zinc-400">
+                      (inactive)
+                    </span>
+                  )}
+                </p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {totalQty} unit{totalQty === 1 ? "" : "s"}
+                </p>
+              </div>
+              <div className="mt-2 space-y-1">
+                {items.map(({ materialName, quantity, lastIssued }) => (
+                  <div
+                    key={materialName}
+                    className="flex items-baseline justify-between gap-3 text-sm"
+                  >
+                    <span className="min-w-0 truncate text-zinc-600 dark:text-zinc-300">
+                      {quantity} × {materialName}
+                    </span>
+                    <span className="flex-none text-xs text-zinc-400 dark:text-zinc-500">
+                      last issued {format(parseISO(lastIssued), "d MMM yyyy")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ))}
+        </div>
       )}
     </div>
   );
