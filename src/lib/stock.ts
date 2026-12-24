@@ -7,6 +7,8 @@ export interface PurchaseBatch {
   remaining: number;
   unitCost: number;
   supplier: string | null;
+  // Postage paid on this purchase (the teacher's shipping cost).
+  postageFee: number;
 }
 
 export interface MaterialStockBreakdown {
@@ -55,6 +57,7 @@ export function stockBreakdown(
         remaining,
         unitCost: Number(p.unit_cost),
         supplier: p.supplier,
+        postageFee: Number(p.postage_fee ?? 0),
       });
     }
   }
@@ -80,6 +83,7 @@ export function stockBreakdown(
         remaining: adj.quantity,
         unitCost: Number(adj.unit_cost),
         supplier: null,
+        postageFee: 0,
       });
     } else {
       // Global negative: trim the newest batches first so genuine

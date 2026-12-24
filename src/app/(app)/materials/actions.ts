@@ -194,8 +194,8 @@ export async function updateMaterialDetails(
 }
 
 // Fix a typo in the supplier recorded on a past purchase movement. This
-// is the one historical field that's safe to rewrite: supplier is pure
-// display — no invoice or cost math reads it.
+// is one of two historical fields that's safe to rewrite: supplier is
+// pure display — no invoice or cost math reads it.
 export async function updateMovementSupplier(
   _prev: ActionResult,
   formData: FormData,
@@ -226,6 +226,46 @@ export async function updateMovementSupplier(
 
   revalidateMaterialViews();
   return { success: true, message: "Supplier updated." };
+}
+
+// Correct the postage fee recorded on a past purchase movement. Like the
+// supplier fix this rewrites a piece of history — with the visible
+// consequence that the teacher's invested totals (dashboard, movement
+// history) change to match. It deliberately does NOT touch unit cost or
+// any parent-facing amount: postage never enters those.
+export async function updateMovementPostage(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const movementId = String(formData.get("movement_id") ?? "");
+  const postageFee = parseMoney(String(formData.get("postage_fee") ?? ""));
+
+  if (!movementId) return { success: false, message: "Missing movement." };
+  if (postageFee === null) {
+    return { success: false, message: "Enter a valid postage fee." };
+  }
+
+  const supabase = await createClient();
+  const { data: movement } = await supabase
+    .from("stock_movements")
+    .select("id, type")
+    .eq("id", movementId)
+    .single();
+
+  if (!movement) return { success: false, message: "Movement not found." };
+  if (movement.type !== "purchase") {
+    return { success: false, message: "Only purchases have a postage fee." };
+  }
+
+  const { error } = await supabase
+    .from("stock_movements")
+    .update({ postage_fee: postageFee })
+    .eq("id", movementId);
+
+  if (error) return { success: false, message: "Failed to save postage." };
+
+  revalidateMaterialViews();
+  return { success: true, message: "Postage updated." };
 }
 
 export async function addMaterial(

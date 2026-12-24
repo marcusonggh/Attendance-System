@@ -11,6 +11,7 @@ import type { MaterialStockBreakdown, PurchaseBatch } from "@/lib/stock";
 import {
   adjustStocktake,
   updateMaterialDetails,
+  updateMovementPostage,
   updateMovementSupplier,
 } from "./actions";
 
@@ -135,6 +136,7 @@ export function MaterialCard({
   const [editingBatchId, setEditingBatchId] = useState<string | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
   const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
+  const [editingPostageId, setEditingPostageId] = useState<string | null>(null);
   const batches = breakdown?.batches ?? [];
   const latestSupplier = batches.at(-1)?.supplier;
 
@@ -173,41 +175,83 @@ export function MaterialCard({
             </button>
           </span>
         </div>
-        {editingSupplier ? (
-          <ActionForm
-            action={updateMovementSupplier}
-            onResult={(result) => {
-              if (result?.success) setEditingSupplierId(null);
-            }}
-            className="mt-1 flex items-center gap-2"
-          >
-            <input type="hidden" name="movement_id" value={b.id} />
-            <input
-              name="supplier"
-              defaultValue={b.supplier ?? ""}
-              placeholder="Supplier"
-              aria-label={`Supplier for batch of ${b.quantity} bought ${b.date}`}
-              className="w-40 rounded-md border border-zinc-300 bg-transparent px-2.5 py-1 text-xs shadow-sm dark:border-zinc-700"
-            />
-            <Button type="submit" size="sm">
-              Save
-            </Button>
-            <CancelIconButton onCancel={() => setEditingSupplierId(null)} />
-          </ActionForm>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setEditingSupplierId(b.id)}
-            title="Fix the supplier recorded for this purchase"
-            className="group mt-0.5 flex items-center gap-1 text-xs text-zinc-400 hover:text-teal-700 dark:hover:text-teal-300"
-          >
-            {b.supplier ? (
-              <span className="truncate">{b.supplier}</span>
+        {editingSupplier || editingPostageId === b.id ? (
+          <div className="mt-1 space-y-1">
+            {editingSupplier ? (
+              <ActionForm
+                action={updateMovementSupplier}
+                onResult={(result) => {
+                  if (result?.success) setEditingSupplierId(null);
+                }}
+                className="flex items-center gap-2"
+              >
+                <input type="hidden" name="movement_id" value={b.id} />
+                <input
+                  name="supplier"
+                  defaultValue={b.supplier ?? ""}
+                  placeholder="Supplier"
+                  aria-label={`Supplier for batch of ${b.quantity} bought ${b.date}`}
+                  className="w-40 rounded-md border border-zinc-300 bg-transparent px-2.5 py-1 text-xs shadow-sm dark:border-zinc-700"
+                />
+                <Button type="submit" size="sm">
+                  Save
+                </Button>
+                <CancelIconButton onCancel={() => setEditingSupplierId(null)} />
+              </ActionForm>
             ) : (
-              <span className="italic">no supplier</span>
+              <ActionForm
+                action={updateMovementPostage}
+                onResult={(result) => {
+                  if (result?.success) setEditingPostageId(null);
+                }}
+                className="flex items-center gap-2"
+              >
+                <input type="hidden" name="movement_id" value={b.id} />
+                <input
+                  name="postage_fee"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  defaultValue={b.postageFee}
+                  aria-label={`Postage for batch of ${b.quantity} bought ${b.date}`}
+                  className="w-24 rounded-md border border-zinc-300 bg-transparent px-2.5 py-1 text-right text-xs tabular-nums shadow-sm dark:border-zinc-700"
+                />
+                <Button type="submit" size="sm">
+                  Save
+                </Button>
+                <CancelIconButton onCancel={() => setEditingPostageId(null)} />
+              </ActionForm>
             )}
-            <Pencil className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
-          </button>
+          </div>
+        ) : (
+          <div className="mt-0.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingSupplierId(b.id)}
+              title="Fix the supplier recorded for this purchase"
+              className="group flex min-w-0 items-center gap-1 text-xs text-zinc-400 hover:text-teal-700 dark:hover:text-teal-300"
+            >
+              {b.supplier ? (
+                <span className="truncate">{b.supplier}</span>
+              ) : (
+                <span className="italic">no supplier</span>
+              )}
+              <Pencil className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
+            </button>
+            <span className="text-zinc-300 dark:text-zinc-600">·</span>
+            <button
+              type="button"
+              onClick={() => setEditingPostageId(b.id)}
+              title="Fix the postage fee recorded for this purchase"
+              className="group flex flex-none items-center gap-1 text-xs text-zinc-400 hover:text-teal-700 dark:hover:text-teal-300"
+            >
+              <span className="tabular-nums">
+                postage RM{b.postageFee.toFixed(2)}
+              </span>
+              <Pencil className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
+            </button>
+          </div>
         )}
       </div>
     );
